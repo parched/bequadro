@@ -37,7 +37,21 @@ export class Project {
   replaceSchema(text: string): void {
     const temporary = `${this.schema}.tmp`;
     writeFileSync(temporary, text);
-    renameSync(temporary, this.schema);
+    // Windows can't replace a file while another process has it open, even one that allows deletes, such as the CLI
+    // reading the schema or a virus scan. Editors retry, so this does too.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        renameSync(temporary, this.schema);
+        return;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (attempt === 50 || (code !== "EPERM" && code !== "EACCES" && code !== "EBUSY")) {
+          throw error;
+        }
+
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      }
+    }
   }
 
   read(path: string): string | undefined {
