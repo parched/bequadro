@@ -355,4 +355,18 @@ public sealed class PythonTests : IDisposable
 
         _cli.Read("out/bequadro_root.py").Should().Contain("    a: int\n    b: int = 0\n    c: int | None = None");
     }
+
+    /// <summary>
+    /// PY-004: a field named <c>mro</c> without a default, as with --require-scalars-without-default, is declared
+    /// <c>= _bq.field()</c>, so the dataclass doesn't take the <c>mro</c> every class has as its default.
+    /// </summary>
+    [Fact]
+    public void Generate_RequireScalarsWithoutDefault_DeclaresAFieldNamedMroWithoutADefault()
+    {
+        _cli.Write("schema.fbs", "table T { mro: int; }");
+
+        _cli.Run("generate", "--target", "python", "--out", "out", "--require-scalars-without-default", "schema.fbs");
+
+        _cli.Read("out/bequadro_root.py").Should().Contain("    mro: int = _bq.field()\n");
+    }
 }

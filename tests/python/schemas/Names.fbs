@@ -43,6 +43,13 @@ table annotations
     a: int;
 }
 
+/// A field without a default named like `mro`, an attribute of every class, which dataclasses would otherwise take as
+/// its default.
+table ClassAttributes
+{
+    mro: annotations (required);
+}
+
 table UsesNames
 {
     field_annotations: annotations;

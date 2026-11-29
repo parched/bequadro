@@ -91,6 +91,7 @@ Acceptance criteria:
   - A vector that defaults to empty (`= []`, SCH-010) defaults to a new empty list, or `bytearray` for `[ubyte]`, through `field(default_factory=lambda: [])` or `field(default_factory=bytearray)`, and its annotation doesn't include `| None`.
   - A field that isn't `required` defaults to `None`, and its annotation includes `| None`.
   - A `required` field has no default, so construction must give it.
+  - A field without a default named `mro` is declared `= field()`, so that it has none: a dataclass takes a class attribute named like a field as its default, and every class has `type`'s `mro` method.
   - With `--require-scalars-without-default`, scalar and enum fields without a default in the schema have no default either.
 - Tables without `bequadro_value_equality` are dataclasses with `eq=False`, so `==` and `hash` are by identity. A table with the attribute gets value equality (PY-010).
 - `repr` is the dataclass `repr`.

@@ -92,6 +92,14 @@ def test_namespaces_named_like_built_ins_are_renamed_below_the_top_level() -> No
     assert parsed.second is not None and parsed.second.a == 2
 
 
+def test_a_field_without_a_default_named_like_a_class_attribute_is_required() -> None:
+    with pytest.raises(TypeError):
+        PyNames.ClassAttributes()  # type: ignore[call-arg]
+    value = PyNames.ClassAttributes(mro=PyNames.annotations_(a=1))
+    parsed = bequadro.parse(PyNames.ClassAttributes, bequadro.write(value))
+    assert parsed.mro.a == 1
+
+
 def test_enums_named_like_generated_locals_read_their_values() -> None:
     value = Enums.UsesEnumsTable(v_x=[Enums.x.B], e_p=Enums.p.A)
     parsed = bequadro.parse(Enums.UsesEnumsTable, bequadro.write(value))

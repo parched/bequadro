@@ -407,7 +407,10 @@ internal sealed class PythonModuleEmitter(
                     ? $"_bq.field(default_factory={(IsBytes(field.Type) ? "bytearray" : "lambda: []")})"
                 : field.HasValueWhenAbsent ? DefaultLiteral(field)
                 : "None";
-            w.Line(hasDefault ? $"{field.Name}: {annotation} = {value}" : $"{field.Name}: {annotation}");
+            // dataclasses take a class attribute named like a field as its default, and every class has type's mro, so a
+            // field without a default with that name says so explicitly
+            var noDefault = field.Name == "mro" ? " = _bq.field()" : "";
+            w.Line(hasDefault ? $"{field.Name}: {annotation} = {value}" : $"{field.Name}: {annotation}{noDefault}");
             Docstring(w, field.Documentation, field.RenamedFrom, blankAfter: false);
         }
 
