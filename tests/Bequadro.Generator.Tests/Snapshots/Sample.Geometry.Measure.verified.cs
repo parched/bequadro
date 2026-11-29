@@ -32,9 +32,11 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
 
     public global::System.Collections.Generic.IReadOnlyList<float>? Weights { get; set; }
 
+    public global::System.Collections.Generic.IReadOnlyList<int> Steps { get; set; } = global::System.Array.Empty<int>();
+
     public static global::Bequadro.FlatBufferSerializer<global::Sample.Geometry.Measure> Serializer => global::Bequadro.FlatBufferSerializer<global::Sample.Geometry.Measure>.Instance;
 
-    public override string ToString() => $"Measure {{ Name = {this.Name}, Amount = {this.Amount}, Limit = {this.Limit}, Origin = {this.Origin}, Label = {this.Label}, Shape = {this.Shape}, Strict = {this.Strict}, Weights = {this.Weights} }}";
+    public override string ToString() => $"Measure {{ Name = {this.Name}, Amount = {this.Amount}, Limit = {this.Limit}, Origin = {this.Origin}, Label = {this.Label}, Shape = {this.Shape}, Strict = {this.Strict}, Weights = {this.Weights}, Steps = {this.Steps} }}";
 
     public bool Equals(global::Sample.Geometry.Measure? other)
     {
@@ -47,7 +49,8 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
             && global::System.Collections.Generic.EqualityComparer<global::Sample.Geometry.Label?>.Default.Equals(this.Label, other.Label)
             && global::System.Collections.Generic.EqualityComparer<global::Sample.Geometry.Shape>.Default.Equals(this.Shape, other.Shape)
             && global::System.Collections.Generic.EqualityComparer<global::Sample.Geometry.Strict?>.Default.Equals(this.Strict, other.Strict)
-            && global::Bequadro.Internal.VectorEquality.AreEqual(this.Weights, other.Weights);
+            && global::Bequadro.Internal.VectorEquality.AreEqual(this.Weights, other.Weights)
+            && global::Bequadro.Internal.VectorEquality.AreEqual(this.Steps, other.Steps);
     }
 
     public override bool Equals(object? obj) => this.Equals(obj as global::Sample.Geometry.Measure);
@@ -63,6 +66,7 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
         hash.Add(this.Shape);
         hash.Add(this.Strict);
         hash.Add(global::Bequadro.Internal.VectorEquality.Hash(this.Weights));
+        hash.Add(global::Bequadro.Internal.VectorEquality.Hash(this.Steps));
         return hash.ToHashCode();
     }
 
@@ -82,7 +86,9 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
         if (value.Strict.HasValue && !value.Strict.GetValueOrDefault().HasValue) throw new global::System.InvalidOperationException("Field 'strict' of table 'Sample.Geometry.Measure' holds a union with no value. Set the field to null to leave it out.");
         (byte Type, int Offset) offset8 = value.Strict.HasValue ? writer.WriteUnion(value.Strict.GetValueOrDefault()) : default;
         int offset9 = value.Weights is { } value9 ? writer.WriteScalarVector(value9) : default;
-        writer.StartTable(10);
+        global::System.Collections.Generic.IReadOnlyList<int> value10 = value.Steps ?? throw new global::System.InvalidOperationException("Field 'steps' of table 'Sample.Geometry.Measure' is null.");
+        int offset10 = value10.Count != 0 ? writer.WriteScalarVector(value10) : default;
+        writer.StartTable(11);
         if (value.Amount != 0) writer.AddScalar(1, value.Amount);
         if (value.Origin is { } struct3) writer.AddStruct(3, struct3);
         if (offset0 != 0) writer.AddOffset(0, offset0);
@@ -91,6 +97,7 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
         if (offset6.Offset != 0) writer.AddOffset(6, offset6.Offset);
         if (offset8.Offset != 0) writer.AddOffset(8, offset8.Offset);
         if (offset9 != 0) writer.AddOffset(9, offset9);
+        if (offset10 != 0) writer.AddOffset(10, offset10);
         if (offset6.Offset != 0) writer.AddScalar(5, offset6.Type);
         if (offset8.Offset != 0) writer.AddScalar(7, offset8.Type);
         return writer.EndTable<global::Sample.Geometry.Measure>();
@@ -118,5 +125,7 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
         if (type8 != 0 && position8 != 0 && reader.ReadScalar<byte>(type8) is byte discriminator8 and not 0) value.Strict = reader.ReadUnion<global::Sample.Geometry.Strict>(discriminator8, position8);
         int position9 = reader.GetFieldPosition(table, 9);
         if (position9 != 0) value.Weights = reader.ReadScalarVector<float>(position9);
+        int position10 = reader.GetFieldPosition(table, 10);
+        if (position10 != 0) value.Steps = reader.ReadScalarVector<int>(position10);
     }
 }

@@ -53,6 +53,23 @@ table UsesNames
     nested: PyNames.Sub.annotations.Inner;
 }
 
+/// Its generated code calls the built-ins bytearray and isinstance, which the subpackages PyNames.bytearray and
+/// PyNames.isinstance would replace in this package once imported, so those namespaces are renamed.
+table UsesBuiltIns (bequadro_value_equality)
+{
+    data: [ubyte] = [];
+    first: PyNames.bytearray.Item;
+    second: PyNames.isinstance.Item;
+}
+
+namespace PyNames.bytearray;
+
+table Item { a: int; }
+
+namespace PyNames.isinstance;
+
+table Item { a: int; }
+
 namespace PyNames.Sub;
 
 /// A declaration, so that this namespace's package starts with `from __future__ import annotations` too.

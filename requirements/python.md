@@ -46,6 +46,7 @@ Acceptance criteria:
   - an enum value that `enum` or type checkers reserve: `name`, `value`, names that start and end with a single `_`, and the public attributes of an `IntEnum` class or member, which type checkers report a member as overriding: `as_integer_ratio`, `bit_count`, `bit_length`, `conjugate`, `denominator`, `from_bytes`, `imag`, `is_integer`, `mro`, `numerator`, `real` and `to_bytes`. Those are the names without a leading underscore in `dir(int)`, `dir(enum.IntEnum)` and `dir(type)`, the same in every version from 3.12 to 3.15;
   - a field named `bool`, `int`, `float`, `str`, `bytearray`, `list` or `object`, or like its own type or a declaration in its own namespace that its type's fields refer to, because the class's annotations would then mean the field instead of the type;
   - a declaration named like any public name of Python's `builtins` module, in any version from 3.12 to 3.15, such as `eval`, `id`, `list` or `type`. Type checkers can resolve a reference to a declaration defined later in the module to the built-in instead;
+  - a namespace segment below the top level named like any of those built-ins, such as `bytearray` or `isinstance`. Importing a subpackage binds its name in its parent package, where it would replace the built-in for the parent's generated code. A top-level namespace is used as written: its name is bound in the output package's `__init__.py`, which has no code;
   - a field, declaration or namespace segment that starts with `_bq` and doesn't end with `_`. Generated modules name their internals that way, including every parameter and local variable of generated functions;
   - a declaration or namespace segment named `annotations`, the name that `from __future__ import annotations` (PY-001) binds in every generated module. A subpackage named like it would be unreachable, because importing it from its parent package finds that binding first;
   - a top-level namespace named `bequadro`, `bequadro_root` or `bequadro_schema` ignoring case, and a declaration in the root namespace with one of those names. These are the names of the runtime module, the root namespace's module and the fingerprint's module, which the output package's `__init__.py` would otherwise replace when it re-exports the root namespace's declarations.
@@ -87,6 +88,7 @@ Acceptance criteria:
 - A table is a `@final` dataclass with `slots=True` and `kw_only=True`, deriving from `bequadro.Table`. Each field is a mutable attribute, in declaration order.
 - Defaults:
   - Scalar and enum fields default to their schema default, or to zero (`0`, `0.0`, `False`, the enum's 0 value) when there is none. An optional scalar (`= null`) is `int | None` (or `float | None`, `bool | None`, the enum or `None`) and defaults to `None`.
+  - A vector that defaults to empty (`= []`, SCH-010) defaults to a new empty list, or `bytearray` for `[ubyte]`, through `field(default_factory=lambda: [])` or `field(default_factory=bytearray)`, and its annotation doesn't include `| None`.
   - A field that isn't `required` defaults to `None`, and its annotation includes `| None`.
   - A `required` field has no default, so construction must give it.
   - With `--require-scalars-without-default`, scalar and enum fields without a default in the schema have no default either.
@@ -100,6 +102,7 @@ Design decisions:
 - Keyword-only, so adding a field to a schema never shifts positional arguments.
 - `@final`, because, as in C# (API-005), a subclass would be silently dropped by writing and never produced by parsing.
 - Python needs no separate input type (TS-004): construction already lets scalars with defaults be left out, and the instance is always complete.
+- An empty list default is `field(default_factory=lambda: [])`, not `default_factory=list`, from which pyright infers `list[Unknown]`, an error in strict mode. The lambda takes its element type from the annotation.
 - Serialization is in runtime functions, not methods, so no field name has to be reserved for it.
 
 ## PY-005 Structs
@@ -171,6 +174,7 @@ Acceptance criteria:
 - A vector of `T` is `list[T]`. A vector of `ubyte` is `bytearray`.
 - Writing accepts a list or tuple for any vector except `[ubyte]`, and any bytes-like object, including a non-contiguous `memoryview`, for `[ubyte]`. A list or tuple of `int`s for `[ubyte]` raises `FlatBufferWriteError` (PY-011).
 - Parsed vectors are fresh lists or `bytearray`s that don't refer to the input buffer (SER-010).
+- A vector that defaults to empty (SCH-010) parses as a new empty list or `bytearray` when absent, and isn't written when it is an empty list, tuple or bytes-like object (SER-004). `None` raises `FlatBufferWriteError`, as for any value of the wrong type (PY-011).
 
 Design decisions:
 

@@ -209,7 +209,7 @@ internal sealed class Parser
         if (Current.Kind == TokenKind.Equals)
         {
             Advance();
-            defaultValue = ParseValue();
+            defaultValue = Current.Kind == TokenKind.OpenBracket ? ParseEmptyVector() : ParseValue();
         }
 
         var attributes = ParseAttributes();
@@ -431,6 +431,17 @@ internal sealed class Parser
                 $"expected a string or an integer from {int.MinValue} to {int.MaxValue} as the attribute value, but found '{value.Text}'"
             );
         }
+    }
+
+    /// <summary>
+    /// Parses <c>[]</c>, the only vector default. As in flatc, the brackets are two tokens, which may be apart, and
+    /// only a field's default can be one (<c>ParseSingleValue</c>).
+    /// </summary>
+    private ValueSyntax ParseEmptyVector()
+    {
+        var open = Advance();
+        var close = Expect(TokenKind.CloseBracket, "']' (a vector's only default is [])");
+        return new ValueSyntax(ValueKind.EmptyVector, "[]", _lineMap.Span(open, close));
     }
 
     private ValueSyntax ParseValue()

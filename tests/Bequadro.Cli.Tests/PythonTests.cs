@@ -212,6 +212,8 @@ public sealed class PythonTests : IDisposable
     [InlineData("namespace a._bqx; table T {}", "a/_bqx_/__init__.py")]
     [InlineData("namespace a.annotations; table T {}", "a/annotations_/__init__.py")]
     [InlineData("namespace annotations; table T {}", "annotations_/__init__.py")]
+    [InlineData("namespace a.bytearray; table T {}", "a/bytearray_/__init__.py")]
+    [InlineData("namespace a.isinstance.x; table T {}", "a/isinstance_/x/__init__.py")]
     [InlineData("namespace bequadro_root; table T {}", "bequadro_root_/__init__.py")]
     [InlineData("namespace BEQUADRO_ROOT.x; table T {}", "BEQUADRO_ROOT_/x/__init__.py")]
     [InlineData("namespace BEQUADRO_SCHEMA; table T {}", "BEQUADRO_SCHEMA_/__init__.py")]
@@ -224,6 +226,16 @@ public sealed class PythonTests : IDisposable
         GeneratePython("schema.fbs").Code.Should().Be(ExitCode.Success);
 
         _cli.OutputFiles().Should().Contain(module);
+    }
+
+    [Fact]
+    public void Generate_TopLevelNamespaceNamedLikeABuiltIn_KeepsItsName()
+    {
+        _cli.Write("schema.fbs", "namespace bytearray; table T {}");
+
+        GeneratePython("schema.fbs").Code.Should().Be(ExitCode.Success);
+
+        _cli.OutputFiles().Should().Contain("bytearray/__init__.py");
     }
 
     [Fact]

@@ -229,6 +229,25 @@ export function required<T>(value: T | null | undefined, table: string, field: s
   return value;
 }
 
+/**
+ * Returns undefined for an empty array, so that a vector field that defaults to empty isn't written when empty, and any
+ * other value unchanged, for the writer to write or reject. An empty Uint8Array is passed on, so that it is rejected
+ * like a nonempty one.
+ */
+export function unlessEmptyArray(value: unknown): unknown {
+  return Array.isArray(value) && value.length === 0 ? undefined : value;
+}
+
+/** Returns undefined for an empty Uint8Array, as unlessEmptyArray does for an array, for a [ubyte] field. */
+export function unlessEmptyBytes(value: unknown): unknown {
+  return isUint8Array(value) && value.length === 0 ? undefined : value;
+}
+
+/** Returns a new empty Uint8Array, the value of an absent [ubyte] field that defaults to empty. */
+export function emptyBytes(): Uint8Array {
+  return new Uint8Array(0);
+}
+
 /** Returns the value of a union variant whose member is a table, throwing if it is missing. */
 export function memberValue<T>(value: T | null | undefined, union: string, label: string): T {
   if (value === undefined || value === null) {

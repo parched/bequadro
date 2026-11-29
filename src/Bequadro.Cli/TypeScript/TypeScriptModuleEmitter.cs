@@ -327,10 +327,10 @@ internal sealed class TypeScriptModuleEmitter
     }
 
     /// <summary>
-    /// Whether a field is always present on the table type: scalars and enums that aren't optional, and required fields.
+    /// Whether a field is always present on the table type: scalars and enums that aren't optional, vectors that default
+    /// to empty, and required fields.
     /// </summary>
-    private static bool IsAlwaysPresent(TableFieldModel field) =>
-        field.IsRequired || (field.Type.Kind is TypeKind.Scalar or TypeKind.Enum && !field.IsOptionalScalar);
+    private static bool IsAlwaysPresent(TableFieldModel field) => field.IsRequired || field.HasValueWhenAbsent;
 
     private static string Property(TableFieldModel field, string type, bool present) =>
         present ? $"{field.Name}: {type};" : $"{field.Name}?: {type} | undefined;";
@@ -355,11 +355,7 @@ internal sealed class TypeScriptModuleEmitter
             {
                 var given = $"{init}.{field.Name}";
                 var value =
-                    field.Type.Kind is TypeKind.Scalar or TypeKind.Enum
-                    && !field.IsOptionalScalar
-                    && !field.IsRequiredMember
-                        ? $"{given} ?? {DefaultLiteral(field)}"
-                        : given;
+                    field.HasValueWhenAbsent && !field.IsRequiredMember ? $"{given} ?? {DefaultLiteral(field)}" : given;
                 w.Line($"{field.Name}: {value},");
             }
 
@@ -408,8 +404,13 @@ internal sealed class TypeScriptModuleEmitter
         {
             var slot = field.Slot;
             var fieldName = Literal(field.SchemaName);
-            var value = field.IsRequired
-                ? $"$bq.required($value.{field.Name}, {table}, {fieldName})"
+            // An empty value is only left out if it is of the field's kind, so that one of the wrong kind is rejected
+            var unlessEmpty = field.Type.Element is { Kind: TypeKind.Scalar, Scalar: ScalarKind.UInt8 }
+                ? "unlessEmptyBytes"
+                : "unlessEmptyArray";
+            var value =
+                field.IsRequired ? $"$bq.required($value.{field.Name}, {table}, {fieldName})"
+                : field.HasEmptyDefault ? $"$bq.{unlessEmpty}($value.{field.Name})"
                 : $"$value.{field.Name}";
             var write = WriteChild(field.Type, value, table, fieldName);
             w.Line(
@@ -573,9 +574,9 @@ internal sealed class TypeScriptModuleEmitter
             if (union is not null)
             {
                 w.Line(
-                    field.IsRequired
-                        ? $"$value.{field.Name} = $reader.required({union}, {table}, {fieldName});"
-                        : $"$value.{field.Name} = {union};"
+                    field.IsRequired ? $"$value.{field.Name} = $reader.required({union}, {table}, {fieldName});"
+                    : field.HasEmptyDefault ? $"$value.{field.Name} = {union} ?? {DefaultLiteral(field)};"
+                    : $"$value.{field.Name} = {union};"
                 );
                 continue;
             }
@@ -618,12 +619,11 @@ internal sealed class TypeScriptModuleEmitter
         };
 
     /// <summary>
-    /// The value of a field in a table object before parsing fills it in: its default, or undefined.
+    /// The value of a field in a table object before parsing fills it in: its value when absent, or undefined. Parsing
+    /// then sets only the fields that are present.
     /// </summary>
     private string InitialValue(TableFieldModel field) =>
-        field.Type.Kind is TypeKind.Scalar or TypeKind.Enum && !field.IsOptionalScalar
-            ? DefaultLiteral(field)
-            : "undefined";
+        field.HasValueWhenAbsent ? DefaultLiteral(field) : "undefined";
 
     // Unions (TS-007)
 
@@ -842,12 +842,21 @@ internal sealed class TypeScriptModuleEmitter
 
     // Literals
 
+    /// <summary>
+    /// The value of a field that has one when absent. A vector's is a new empty array each time, because arrays are
+    /// mutable.
+    /// </summary>
     private string DefaultLiteral(TableFieldModel field)
     {
         var type = field.Type;
-        return type.Kind == TypeKind.Enum
-            ? EnumMember(type, field.Default)
-            : ZeroOrConstant(type.Scalar, field.Default);
+        return type.Kind switch
+        {
+            TypeKind.Vector when type.Element!.Kind == TypeKind.Scalar && type.Element.Scalar == ScalarKind.UInt8 =>
+                "$bq.emptyBytes()",
+            TypeKind.Vector => "[]",
+            TypeKind.Enum => EnumMember(type, field.Default),
+            _ => ZeroOrConstant(type.Scalar, field.Default),
+        };
     }
 
     /// <summary>

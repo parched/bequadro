@@ -47,6 +47,41 @@ public class BinderTests
         generated.SlotCount.Should().Be(5);
     }
 
+    /// <summary>
+    /// SCH-010: <c>= []</c> makes a vector default to empty, written as two tokens, as flatc reads it, and of every
+    /// element kind, unions included.
+    /// </summary>
+    [Fact]
+    public void Bind_EmptyVectorDefault_DefaultsToEmpty()
+    {
+        var (bind, diagnostics) = GeneratorHarness.Bind(
+            """
+            table A {}
+            union U { A }
+            table T {
+              ints: [int] = [];
+              spaced: [string] = [ /* nothing */ ];
+              tables: [A] = [];
+              unions: [U] = [];
+              plain: [int];
+            }
+            """
+        );
+
+        diagnostics.Should().BeEmpty();
+        var table = bind.Declarations.OfType<TableModel>().Single(t => t.Name == "T");
+        table
+            .Fields.Select(f => (f.Name, f.HasEmptyDefault, f.Default))
+            .Should()
+            .Equal(
+                ("Ints", true, null),
+                ("Spaced", true, null),
+                ("Tables", true, null),
+                ("Unions", true, null),
+                ("Plain", false, null)
+            );
+    }
+
     [Fact]
     public void Bind_InnerNamespaceDeclaration_ShadowsOuter()
     {

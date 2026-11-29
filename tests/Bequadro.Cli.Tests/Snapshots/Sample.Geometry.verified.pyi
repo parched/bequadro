@@ -76,6 +76,9 @@ class Drawing(_bq.Table):
     stricts: list[Strict] | None = None
     visible: bool = True
     big: int = 18446744073709551615
+    tags: list[str] = _bq.field(default_factory=lambda: [])
+    blob: bytearray = _bq.field(default_factory=bytearray)
+    parts: list[Shape | None] = _bq.field(default_factory=lambda: [])
 
 
 @_bq.final
@@ -92,6 +95,7 @@ class Measure(_bq.Table):
     shape: Shape | None = None
     weights: list[float] | None = None
     measures: list[Measure] | None = None
+    steps: list[int] = _bq.field(default_factory=lambda: [])
 
     def __eq__(_bq_self, _bq_other: object) -> bool: ...
     __hash__ = None  # type: ignore[assignment]

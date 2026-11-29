@@ -67,10 +67,7 @@ internal static class TableEmitter
     private static string PropertyType(TableFieldModel field)
     {
         // A union that allows NONE expresses absence as NONE, so its field is never nullable.
-        var nullable =
-            !field.IsRequired
-            && (field.IsOptionalScalar || !(field.Type.Kind is TypeKind.Scalar or TypeKind.Enum))
-            && !IsUnionAllowingNone(field.Type);
+        var nullable = !field.IsRequired && !field.HasValueWhenAbsent && !IsUnionAllowingNone(field.Type);
         return TypeNames.Of(field.Type) + (nullable ? "?" : "");
     }
 
@@ -176,7 +173,16 @@ internal static class TableEmitter
             resultType = "(int Type, int Offset)";
         }
 
-        if (source is not null)
+        if (field.HasEmptyDefault)
+        {
+            // Never null, so a null is a mistake to report rather than to write as the default
+            var isNull = TypeNames.Literal($"Field '{field.SchemaName}' of table '{model.SchemaFullName}' is null.");
+            writer.Line(
+                $"{TypeNames.Of(field.Type)} {local} = value.{field.Name} ?? throw new {TypeNames.InvalidOperationException}({isNull});"
+            );
+            writer.Line($"{resultType} offset{field.Slot} = {local}.Count != 0 ? {write} : default;");
+        }
+        else if (source is not null)
         {
             writer.Line($"{TypeNames.Of(field.Type)} {local} = {source};");
             if (isUnionValue && !field.Type.UnionAllowsNone)
@@ -277,11 +283,13 @@ internal static class TableEmitter
     }
 
     /// <summary>
-    /// The C# expression for a field's default, or null if it is zero.
+    /// The C# expression for a field's default, or null if it is zero or null. A vector that defaults to empty starts as
+    /// an empty array, which every instance can share, as its <c>IReadOnlyList&lt;T&gt;</c> type can't change it.
     /// </summary>
     internal static string? DefaultLiteral(TableFieldModel field) =>
         field.Default switch
         {
+            null when field.HasEmptyDefault => $"global::System.Array.Empty<{TypeNames.Of(field.Type.Element!)}>()",
             null => null,
             { EnumMember: { } member } => $"{TypeNames.Of(field.Type)}.{Naming.Escape(member)}",
             { } constant => field.Type.Scalar switch

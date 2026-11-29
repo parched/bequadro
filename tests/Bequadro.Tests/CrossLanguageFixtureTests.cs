@@ -78,6 +78,18 @@ public class CrossLanguageFixtureTests
             shareStrings: false
         );
 
+        // SCH-010: vectors that default to empty, absent, present but empty, and with elements. Empty ones aren't written
+        Add("empty-vector-defaults-absent", new Defaults.Defaulted());
+        var emptyVectors = Defaults.Plain.Serializer.WriteToArray(EmptyVectorDefaultTests.AllEmpty());
+        AddBuffers(
+            "empty-vector-defaults-empty",
+            typeof(Defaults.Defaulted),
+            emptyVectors,
+            Rewrite<Defaults.Defaulted>(emptyVectors, shareStrings: false),
+            shareStrings: false
+        );
+        Add("empty-vector-defaults-full", EmptyVectorDefaultTests.Full());
+
         File.WriteAllText(Path.Combine(Directory, "manifest.json"), JsonSerializer.Serialize(manifest, JsonOptions));
 
         WriteParseFixture(
@@ -112,6 +124,10 @@ public class CrossLanguageFixtureTests
                 var root when root == typeof(Measure).FullName => Rewrite<Measure>(input, shareStrings),
                 var root when root == typeof(LargestHolder).FullName => Rewrite<LargestHolder>(input, shareStrings),
                 var root when root == typeof(Evolution.After).FullName => Rewrite<Evolution.After>(input, shareStrings),
+                var root when root == typeof(Defaults.Defaulted).FullName => Rewrite<Defaults.Defaulted>(
+                    input,
+                    shareStrings
+                ),
                 var root => throw new InvalidOperationException($"No root type {root}."),
             };
             rewritten.Should().Equal(expected, $"rewriting fixture {name}");

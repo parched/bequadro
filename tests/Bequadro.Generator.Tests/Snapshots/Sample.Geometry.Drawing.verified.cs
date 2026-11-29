@@ -53,9 +53,13 @@ public sealed partial class Drawing : global::Bequadro.Internal.IFlatBufferTable
 
     public bool Visible { get; set; } = true;
 
+    public global::System.Collections.Generic.IReadOnlyList<string> Tags { get; set; } = global::System.Array.Empty<string>();
+
+    public global::System.Collections.Generic.IReadOnlyList<global::Sample.Geometry.Shape> Parts { get; set; } = global::System.Array.Empty<global::Sample.Geometry.Shape>();
+
     public static global::Bequadro.FlatBufferSerializer<global::Sample.Geometry.Drawing> Serializer => global::Bequadro.FlatBufferSerializer<global::Sample.Geometry.Drawing>.Instance;
 
-    public override string ToString() => $"Drawing {{ Title = {this.Title}, Scale = {this.Scale}, Layer = {this.Layer}, Color = {this.Color}, Origin = {this.Origin}, Bounds = {this.Bounds}, Label = {this.Label}, Shape = {this.Shape}, RequiredShape = {this.RequiredShape}, Weights = {this.Weights}, Colors = {this.Colors}, Names = {this.Names}, Points = {this.Points}, Labels = {this.Labels}, Shapes = {this.Shapes}, Strict = {this.Strict}, Visible = {this.Visible} }}";
+    public override string ToString() => $"Drawing {{ Title = {this.Title}, Scale = {this.Scale}, Layer = {this.Layer}, Color = {this.Color}, Origin = {this.Origin}, Bounds = {this.Bounds}, Label = {this.Label}, Shape = {this.Shape}, RequiredShape = {this.RequiredShape}, Weights = {this.Weights}, Colors = {this.Colors}, Names = {this.Names}, Points = {this.Points}, Labels = {this.Labels}, Shapes = {this.Shapes}, Strict = {this.Strict}, Visible = {this.Visible}, Tags = {this.Tags}, Parts = {this.Parts} }}";
 
     static string global::Bequadro.Internal.IFlatBufferTable<global::Sample.Geometry.Drawing>.SchemaName => "Sample.Geometry.Drawing";
 
@@ -78,7 +82,11 @@ public sealed partial class Drawing : global::Bequadro.Internal.IFlatBufferTable
         (int Type, int Offset) offset17 = value.Shapes is { } value17 ? writer.WriteUnionVector(value17) : default;
         if (value.Strict.HasValue && !value.Strict.GetValueOrDefault().HasValue) throw new global::System.InvalidOperationException("Field 'strict' of table 'Sample.Geometry.Drawing' holds a union with no value. Set the field to null to leave it out.");
         (byte Type, int Offset) offset19 = value.Strict.HasValue ? writer.WriteUnion(value.Strict.GetValueOrDefault()) : default;
-        writer.StartTable(21);
+        global::System.Collections.Generic.IReadOnlyList<string> value21 = value.Tags ?? throw new global::System.InvalidOperationException("Field 'tags' of table 'Sample.Geometry.Drawing' is null.");
+        int offset21 = value21.Count != 0 ? writer.WriteStringVector(value21) : default;
+        global::System.Collections.Generic.IReadOnlyList<global::Sample.Geometry.Shape> value23 = value.Parts ?? throw new global::System.InvalidOperationException("Field 'parts' of table 'Sample.Geometry.Drawing' is null.");
+        (int Type, int Offset) offset23 = value23.Count != 0 ? writer.WriteUnionVector(value23) : default;
+        writer.StartTable(24);
         if (value.Scale != 1.5d) writer.AddScalar(1, value.Scale);
         if (value.Origin is { } struct4) writer.AddStruct(4, struct4);
         writer.AddStruct(5, value.Bounds);
@@ -98,6 +106,12 @@ public sealed partial class Drawing : global::Bequadro.Internal.IFlatBufferTable
             writer.AddOffset(17, offset17.Offset);
         }
         if (offset19.Offset != 0) writer.AddOffset(19, offset19.Offset);
+        if (offset21 != 0) writer.AddOffset(21, offset21);
+        if (offset23.Offset != 0)
+        {
+            writer.AddOffset(22, offset23.Type);
+            writer.AddOffset(23, offset23.Offset);
+        }
         if (value.Color != global::Sample.Geometry.Color.Green) writer.AddScalar(3, value.Color);
         if (offset8.Offset != 0) writer.AddScalar(7, offset8.Type);
         if (offset10.Offset != 0) writer.AddScalar(9, offset10.Type);
@@ -148,5 +162,10 @@ public sealed partial class Drawing : global::Bequadro.Internal.IFlatBufferTable
         if (type19 != 0 && position19 != 0 && reader.ReadScalar<byte>(type19) is byte discriminator19 and not 0) value.Strict = reader.ReadUnion<global::Sample.Geometry.Strict>(discriminator19, position19);
         int position20 = reader.GetFieldPosition(table, 20);
         if (position20 != 0) value.Visible = reader.ReadBool(position20);
+        int position21 = reader.GetFieldPosition(table, 21);
+        if (position21 != 0) value.Tags = reader.ReadStringVector(position21);
+        int type23 = reader.GetFieldPosition(table, 22);
+        int position23 = reader.GetFieldPosition(table, 23);
+        if (type23 != 0 && position23 != 0) value.Parts = reader.ReadUnionVector<global::Sample.Geometry.Shape>(type23, position23);
     }
 }

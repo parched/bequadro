@@ -151,7 +151,7 @@ Mapping rules:
 
 - **Field names** become PascalCase: `parent_index` becomes `ParentIndex`.
 - **`required` fields** become `required` properties with non-nullable types.
-- **Other non-scalar fields** are nullable, except fields of unions that allow `NONE`, where `NONE` means absent.
+- **Other non-scalar fields** are nullable, except fields of unions that allow `NONE`, where `NONE` means absent, and vectors that default to empty (see [Empty Vectors](#empty-vectors)).
 - **Scalar defaults** become property initializers: `radius: double = 1` gives `Radius { get; set; } = 1d`.
 - **`= null`** makes an optional scalar such as `int?`.
 - **Scalars without a default** can be made `required` with a build property (see [Required Scalars](#required-scalars)).
@@ -369,7 +369,7 @@ function describe(shape: Shape | undefined): string {
 | other scalars | `number` or `boolean` |
 
 - **Two types per table.** `T` is what `parse` and `create` return, so every scalar is present: `circle.radius` is a `number`. `TInit` is what `write` accepts, where scalars may be left out and are written as their defaults, so a message can be a plain literal. A parsed `T` is assignable to `TInit`, so you can parse, change and write back. `T.create({...})` gives a complete object with defaults filled in, for state you keep and read.
-- **Absent is `undefined`.** Fields that can be absent are optional properties, `x?: X | undefined`, and a union's `NONE` is `undefined` too. `bequadro_exclude_none` only changes union vectors, whose elements then can't be `undefined`; `bequadro_exhaustive` removes the `unknown` variant.
+- **Absent is `undefined`.** Fields that can be absent are optional properties, `x?: X | undefined`, and a union's `NONE` is `undefined` too. A vector declared `= []` is always present on `T` instead, and is empty when absent. `bequadro_exclude_none` only changes union vectors, whose elements then can't be `undefined`; `bequadro_exhaustive` removes the `unknown` variant.
 - **Names.** Field names become camelCase. Names TypeScript can't use get a trailing `_`, like C#'s: a field named `constructor`, a table named `class` or `keyof`, a union member labelled `unknown`, or a top-level namespace named `bequadro`, `index` or `bequadro_schema`.
 - **Bytes.** `parse` takes any `Uint8Array`, such as a Node `Buffer` from `fs.readFileSync`, and `write` returns a plain `Uint8Array` holding exactly the buffer, over an `ArrayBuffer` of its own. Its type is `Uint8Array<ArrayBuffer>`, so it can be passed to APIs that don't accept a `SharedArrayBuffer`, such as `Blob` and `fetch`, without a cast. A parsed `[ubyte]` is a copy, so the input can be reused.
 - **Errors.** `parse` throws `FlatBufferDataError` and `write` throws `FlatBufferWriteError`, from `bequadro.ts`. Because plain objects aren't type-checked at runtime, `write` also checks each value's type and range, and names the field when one is wrong.
@@ -413,8 +413,8 @@ def describe(shape: Shape | None) -> str:
 
 - **Classes.** Tables and structs are `@final` dataclasses with `slots=True` and `kw_only=True`, so construction takes keyword arguments and fills in defaults. `required` fields have no default. With `--require-scalars-without-default`, neither do scalars without a default in the schema.
 - **Unions** are plain unions of their member classes, `type Shape = Circle | Polygon | UnionUnknown`, so `match` with class patterns selects members, and `assert_never` makes type checkers check exhaustiveness. `NONE` is `None`.
-- **Types.** Vectors are `list`s (writing takes tuples too), except `[ubyte]`, which is `bytearray` (writing takes any bytes-like object). Enums are `IntEnum`s; a value from a newer schema parses as an instance that isn't a member, whose `name` is the value, such as `"9"`, so give a `match` a `case _`.
-- **Names** are used as written. Names Python can't use get a trailing `_`: keywords (`from_`), declarations named like built-ins (`type_`) or `annotations`, and enum values named like `IntEnum` attributes (`name_`, `value_`, `real_`). Enum members such as `__x` and `_x_` become `__x___` and `_x__`. Both can be passed by name to a field of their enum type.
+- **Types.** Vectors are `list`s (writing takes tuples too), except `[ubyte]`, which is `bytearray` (writing takes any bytes-like object). A vector declared `= []` defaults to an empty one rather than `None`. Enums are `IntEnum`s; a value from a newer schema parses as an instance that isn't a member, whose `name` is the value, such as `"9"`, so give a `match` a `case _`.
+- **Names** are used as written. Names Python can't use get a trailing `_`: keywords (`from_`), declarations named like built-ins (`type_`) or `annotations`, nested namespaces named like built-ins (`a/bytearray_`), and enum values named like `IntEnum` attributes (`name_`, `value_`, `real_`). Enum members such as `__x` and `_x_` become `__x___` and `_x__`. Both can be passed by name to a field of their enum type.
 - **Equality.** Tables compare and hash by identity, so parsed instances can key dictionaries. Structs, and tables with `bequadro_value_equality`, compare by value, with `NaN` equal to `NaN` and `float` fields at 32-bit precision as in C#, and are unhashable, as mutable value types are in Python.
 - **Errors.** `parse` raises `FlatBufferDataError` and `write` raises `FlatBufferWriteError`, both `ValueError`s. `write` checks each value's type and range, and names the field when one is wrong.
 - **Recursion limit.** `write` and `parse` recurse once per level of nesting, so they raise the process's recursion limit (`sys.setrecursionlimit`) enough for 64 levels above the caller's stack, and leave it raised. They never lower it.
@@ -441,7 +441,7 @@ Bequadro supports the parts of the schema language that most schemas use:
 
 - tables, structs, enums and unions, including vectors of unions and structs as union members;
 - namespaces and relative or absolute `include`s (there are no include search paths);
-- scalar and enum defaults, and optional scalars;
+- scalar and enum defaults, optional scalars, and vectors that default to empty ([Empty Vectors](#empty-vectors));
 - `required`;
 - `deprecated` on table fields ([Deprecated Fields](#deprecated-fields));
 - user attributes declared with `attribute`;
@@ -472,6 +472,25 @@ table Section
 All three targets omit `label` from the generated API and skip it when writing. Its slot and generated name stay reserved, so `angle` keeps its slot and other fields keep their names. New readers ignore `label` in older buffers. Older readers treat the missing optional `label` as absent in new buffers. Only table fields can be deprecated (BQ2025).
 
 If the field was `required`, update or retire every reader that still requires it before deploying writers that omit it. Those readers reject a buffer with the field missing.
+
+### Empty Vectors
+
+A vector field can be absent or empty, so it is nullable in C#, optional in TypeScript and `None` by default in Python. When code should treat the two the same, give the field `= []`:
+
+```fbs
+table Section
+{
+    tags: [string] = [];
+}
+```
+
+The field is then never absent in the generated API:
+
+- In C#, `Tags` is a non-nullable `IReadOnlyList<string>` that starts empty. Writing a null throws `InvalidOperationException`.
+- In TypeScript, `tags` is a `string[]` that's always present on `Section`. `SectionInit` can leave it out.
+- In Python, `tags` is a `list[str]`, and each instance gets its own empty list. Writing `None` raises `FlatBufferWriteError`.
+
+An absent field parses as empty, and an empty one isn't written, the same as a scalar equal to its default. `[]` is the only default a vector accepts, and a `required` vector can't have one (BQ2016). `flatc` reads `= []` the same way, but it rejects it when generating some languages, including C#, Python, Go and Java.
 
 ## Diagnostics
 

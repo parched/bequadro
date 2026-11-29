@@ -494,7 +494,7 @@ internal sealed class Binder
                     && type.Kind is TypeKind.Scalar or TypeKind.Enum
                     && field.Default is null
                 );
-            var (isOptionalScalar, defaultValue) = BindDefault(field, type);
+            var (isOptionalScalar, defaultValue, hasEmptyDefault) = BindDefault(field, type, isRequired);
             fields.Add(
                 new TableFieldModel(
                     field.Name,
@@ -509,6 +509,7 @@ internal sealed class Binder
                 )
                 {
                     IsDeprecated = field.Attributes.Any(a => a.Name == DeprecatedAttribute),
+                    HasEmptyDefault = hasEmptyDefault,
                 }
             );
         }
@@ -600,7 +601,11 @@ internal sealed class Binder
         )?.FullName;
     }
 
-    private (bool IsOptionalScalar, ConstantModel? Value) BindDefault(FieldSyntax field, TypeModel type)
+    private (bool IsOptionalScalar, ConstantModel? Value, bool HasEmptyDefault) BindDefault(
+        FieldSyntax field,
+        TypeModel type,
+        bool isRequired
+    )
     {
         var value = field.Default;
         var isScalarLike = type.Kind is TypeKind.Scalar or TypeKind.Enum;
@@ -616,7 +621,26 @@ internal sealed class Binder
                 Report(DiagnosticIds.EnumWithoutZero, field.NameSpan, field.Name, type.FullName!);
             }
 
-            return (false, null);
+            return (false, null, false);
+        }
+
+        if (type.Kind == TypeKind.Vector)
+        {
+            // flatc: "The only supported default for vectors is `[]`." (ParseField)
+            if (value.Kind != ValueKind.EmptyVector)
+            {
+                ReportInvalidDefault(field, value, "a vector's only default is []");
+                return (false, null, false);
+            }
+
+            // flatc accepts both, but a required field can't be absent, so its default could never apply
+            if (isRequired)
+            {
+                Report(DiagnosticIds.DefaultNotAllowed, value.Span, field.Name, "required fields cannot have defaults");
+                return (false, null, false);
+            }
+
+            return (false, null, true);
         }
 
         if (!isScalarLike)
@@ -625,9 +649,16 @@ internal sealed class Binder
                 DiagnosticIds.DefaultNotAllowed,
                 value.Span,
                 field.Name,
-                "only scalar and enum fields can have defaults"
+                "only scalar, enum and vector fields can have defaults"
             );
-            return (false, null);
+            return (false, null, false);
+        }
+
+        if (value.Kind == ValueKind.EmptyVector)
+        {
+            // flatc: "Cannot assign token starting with '[' to value of <int> type." (ParseSingleValue)
+            ReportInvalidDefault(field, value, "only a vector field can default to []");
+            return (false, null, false);
         }
 
         if (value is { Kind: ValueKind.Identifier, Text: "null" })
@@ -644,17 +675,18 @@ internal sealed class Binder
                     value,
                     $"'null' is a value of enum '{type.FullName}', so it can't make the field optional"
                 );
-                return (false, null);
+                return (false, null, false);
             }
 
-            return (true, null);
+            return (true, null, false);
         }
 
         return (
             false,
             type.Kind == TypeKind.Enum
                 ? BindEnumDefault(field, value, type)
-                : BindScalarDefault(field, value, type.Scalar)
+                : BindScalarDefault(field, value, type.Scalar),
+            false
         );
     }
 

@@ -84,6 +84,9 @@ public sealed class TypeScriptTests : IDisposable
             stricts: [Strict];
             visible: bool = true;
             big: ulong = 18446744073709551615;
+            tags: [string] = [];
+            blob: [ubyte] = [];
+            parts: [Shape] = [];
         }
 
         /// Value equality.
@@ -98,6 +101,7 @@ public sealed class TypeScriptTests : IDisposable
             shape: Shape;
             weights: [float];
             measures: [Measure];
+            steps: [int] = [];
         }
 
         table Empty {}

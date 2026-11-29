@@ -94,6 +94,9 @@ class Drawing(_bq.Table):
     stricts: list[Strict] | None = None
     visible: bool = True
     big: int = 18446744073709551615
+    tags: list[str] = _bq.field(default_factory=lambda: [])
+    blob: bytearray = _bq.field(default_factory=bytearray)
+    parts: list[Shape | None] = _bq.field(default_factory=lambda: [])
 
 
 @_bq.final
@@ -110,6 +113,7 @@ class Measure(_bq.Table):
     shape: Shape | None = None
     weights: list[float] | None = None
     measures: list[Measure] | None = None
+    steps: list[int] = _bq.field(default_factory=lambda: [])
 
     def __eq__(_bq_self, _bq_other: object) -> bool:
         if not isinstance(_bq_other, Measure):
@@ -124,6 +128,7 @@ class Measure(_bq.Table):
             and _bq_self.shape == _bq_other.shape
             and _bq.equal_vectors(_bq_self.weights, _bq_other.weights, _bq.equal_float32s)
             and _bq.equal_vectors(_bq_self.measures, _bq_other.measures, _bq.equal_values)
+            and _bq.equal_vectors(_bq_self.steps, _bq_other.steps, _bq.equal_values)
         )
 
     __hash__ = None  # type: ignore[assignment]
@@ -239,7 +244,13 @@ def _bq_write_Drawing_7(_bq_w: _bq.Writer, _bq_v: Drawing) -> int:
     _bq_o22 = (0, 0) if _bq_f22 is None else __bequadro__["Strict"].write(_bq_w, _bq_f22)
     _bq_f24 = _bq_v.stricts
     _bq_o24 = (0, 0) if _bq_f24 is None else _bq_w.write_union_vector(__bequadro__["Strict"], _bq_f24, "Sample.Geometry.Drawing", "stricts")
-    _bq_w.start_table(27)
+    _bq_f27 = _bq_v.tags
+    _bq_o27 = 0 if _bq.is_empty(_bq_f27) else _bq_w.write_string_vector(_bq_f27, "Sample.Geometry.Drawing", "tags")
+    _bq_f28 = _bq_v.blob
+    _bq_o28 = 0 if _bq.is_empty_bytes(_bq_f28) else _bq_w.write_bytes(_bq_f28, "Sample.Geometry.Drawing", "blob")
+    _bq_f30 = _bq_v.parts
+    _bq_o30 = (0, 0) if _bq.is_empty(_bq_f30) else _bq_w.write_union_vector(__bequadro__["Shape"], _bq_f30, "Sample.Geometry.Drawing", "parts")
+    _bq_w.start_table(31)
     _bq_c1 = _bq.check(_bq.FLOAT64, _bq_v.scale, "Sample.Geometry.Drawing", "scale")
     if _bq_c1 != 1.5:
         _bq_w.add_scalar(1, _bq.FLOAT64, _bq_c1)
@@ -288,6 +299,13 @@ def _bq_write_Drawing_7(_bq_w: _bq.Writer, _bq_v: Drawing) -> int:
     if _bq_o24[1] != 0:
         _bq_w.add_offset(23, _bq_o24[0])
         _bq_w.add_offset(24, _bq_o24[1])
+    if _bq_o27 != 0:
+        _bq_w.add_offset(27, _bq_o27)
+    if _bq_o28 != 0:
+        _bq_w.add_offset(28, _bq_o28)
+    if _bq_o30[1] != 0:
+        _bq_w.add_offset(29, _bq_o30[0])
+        _bq_w.add_offset(30, _bq_o30[1])
     _bq_c3 = _bq.check(_bq.UINT8, _bq_v.color, "Sample.Geometry.Drawing", "color")
     if _bq_c3 != 3:
         _bq_w.add_scalar(3, _bq.UINT8, _bq_c3)
@@ -364,6 +382,13 @@ def _bq_fill_Drawing_7(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Drawing) -> None:
     _bq_o.visible = True if _bq_p == 0 else _bq_r.read_scalar(_bq.BOOL, _bq_p)
     _bq_p = _bq_r.field(_bq_t, 26)
     _bq_o.big = 18446744073709551615 if _bq_p == 0 else _bq_r.read_scalar(_bq.UINT64, _bq_p)
+    _bq_p = _bq_r.field(_bq_t, 27)
+    _bq_o.tags = [] if _bq_p == 0 else _bq_r.read_string_vector(_bq_p)
+    _bq_p = _bq_r.field(_bq_t, 28)
+    _bq_o.blob = bytearray() if _bq_p == 0 else _bq_r.read_bytes(_bq_p)
+    _bq_t30 = _bq_r.field(_bq_t, 29)
+    _bq_p = _bq_r.field(_bq_t, 30)
+    _bq_o.parts = [] if _bq_t30 == 0 or _bq_p == 0 else _bq_r.read_union_vector(__bequadro__["Shape"], _bq_t30, _bq_p)
 
 
 Drawing.__bequadro__ = _bq.TableCodec("Sample.Geometry.Drawing", Drawing, _bq_write_Drawing_7, _bq_fill_Drawing_7)
@@ -382,7 +407,9 @@ def _bq_write_Measure_8(_bq_w: _bq.Writer, _bq_v: Measure) -> int:
     _bq_o8 = 0 if _bq_f8 is None else _bq_w.write_scalar_vector(_bq.FLOAT32, _bq_f8, "Sample.Geometry.Measure", "weights")
     _bq_f9 = _bq_v.measures
     _bq_o9 = 0 if _bq_f9 is None else _bq_w.write_table_vector(Measure.__bequadro__, _bq_f9, "Sample.Geometry.Measure", "measures")
-    _bq_w.start_table(10)
+    _bq_f10 = _bq_v.steps
+    _bq_o10 = 0 if _bq.is_empty(_bq_f10) else _bq_w.write_scalar_vector(_bq.INT32, _bq_f10, "Sample.Geometry.Measure", "steps")
+    _bq_w.start_table(11)
     _bq_c1 = _bq.check(_bq.FLOAT64, _bq_v.amount, "Sample.Geometry.Measure", "amount")
     if _bq_c1 != 0.0:
         _bq_w.add_scalar(1, _bq.FLOAT64, _bq_c1)
@@ -404,6 +431,8 @@ def _bq_write_Measure_8(_bq_w: _bq.Writer, _bq_v: Measure) -> int:
         _bq_w.add_offset(8, _bq_o8)
     if _bq_o9 != 0:
         _bq_w.add_offset(9, _bq_o9)
+    if _bq_o10 != 0:
+        _bq_w.add_offset(10, _bq_o10)
     if _bq_o7[1] != 0:
         _bq_w.add_scalar(6, _bq.UINT8, _bq_o7[0])
     return _bq_w.end_table("Sample.Geometry.Measure")
@@ -432,6 +461,8 @@ def _bq_fill_Measure_8(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Measure) -> None:
     _bq_o.weights = None if _bq_p == 0 else _bq_r.read_scalar_vector(_bq.FLOAT32, _bq_p)
     _bq_p = _bq_r.field(_bq_t, 9)
     _bq_o.measures = None if _bq_p == 0 else _bq_r.read_table_vector(Measure.__bequadro__, _bq_p)
+    _bq_p = _bq_r.field(_bq_t, 10)
+    _bq_o.steps = [] if _bq_p == 0 else _bq_r.read_scalar_vector(_bq.INT32, _bq_p)
 
 
 Measure.__bequadro__ = _bq.TableCodec("Sample.Geometry.Measure", Measure, _bq_write_Measure_8, _bq_fill_Measure_8)

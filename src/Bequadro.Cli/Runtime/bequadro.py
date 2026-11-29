@@ -323,6 +323,20 @@ def required[T](value: T | None, table: str, name: str) -> T:
     return value
 
 
+def is_empty(value: object) -> bool:
+    """Whether value is an empty list or tuple, which a vector field that defaults to empty doesn't write. Anything
+    else, None included, is passed to the writer, which writes or rejects it."""
+    return isinstance(value, (list, tuple)) and not value
+
+
+def is_empty_bytes(value: object) -> bool:
+    """Whether value is an empty bytes-like object, which a [ubyte] field that defaults to empty doesn't write."""
+    if isinstance(value, str) or not isinstance(value, Buffer):
+        return False
+    with memoryview(value) as view:
+        return view.nbytes == 0
+
+
 def union_has_no_value(union: str) -> FlatBufferWriteError:
     return FlatBufferWriteError(f"Cannot serialize the union '{union}' because it has no value.")
 

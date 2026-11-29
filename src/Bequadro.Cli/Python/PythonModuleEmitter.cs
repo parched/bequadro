@@ -403,9 +403,10 @@ internal sealed class PythonModuleEmitter(
             var annotation = IsAlwaysPresent(field) ? type : $"{type} | None";
             var hasDefault = !field.IsRequired && !field.IsRequiredMember;
             var value =
-                field.Type.Kind is TypeKind.Scalar or TypeKind.Enum && !field.IsOptionalScalar
-                    ? DefaultLiteral(field)
-                    : "None";
+                field.HasEmptyDefault
+                    ? $"_bq.field(default_factory={(IsBytes(field.Type) ? "bytearray" : "lambda: []")})"
+                : field.HasValueWhenAbsent ? DefaultLiteral(field)
+                : "None";
             w.Line(hasDefault ? $"{field.Name}: {annotation} = {value}" : $"{field.Name}: {annotation}");
             Docstring(w, field.Documentation, field.RenamedFrom, blankAfter: false);
         }
@@ -436,8 +437,12 @@ internal sealed class PythonModuleEmitter(
         w.Line($"{name}.__bequadro__ = _bq.TableCodec({table}, {name}, {write}, {fill})");
     }
 
-    private static bool IsAlwaysPresent(TableFieldModel field) =>
-        field.IsRequired || (field.Type.Kind is TypeKind.Scalar or TypeKind.Enum && !field.IsOptionalScalar);
+    private static bool IsAlwaysPresent(TableFieldModel field) => field.IsRequired || field.HasValueWhenAbsent;
+
+    private static bool IsBytes(TypeModel type) =>
+        type.Kind == TypeKind.Vector
+        && type.Element!.Kind == TypeKind.Scalar
+        && type.Element.Scalar == ScalarKind.UInt8;
 
     private void EmitTableWrite(SourceWriter w, TableModel model, string function, string table)
     {
@@ -461,7 +466,12 @@ internal sealed class PythonModuleEmitter(
             {
                 w.Line($"_bq_f{slot} = _bq_v.{field.Name}");
                 var isPair = field.Type.Kind == TypeKind.Union || field.Type.Element?.Kind == TypeKind.Union;
-                w.Line($"_bq_o{slot} = {(isPair ? "(0, 0)" : "0")} if _bq_f{slot} is None else {writeChild}");
+                // A vector that defaults to empty isn't written when empty, and None is passed on for the writer to
+                // reject, as the field is never None
+                var absent = field.HasEmptyDefault
+                    ? $"_bq.{(IsBytes(field.Type) ? "is_empty_bytes" : "is_empty")}(_bq_f{slot})"
+                    : $"_bq_f{slot} is None";
+                w.Line($"_bq_o{slot} = {(isPair ? "(0, 0)" : "0")} if {absent} else {writeChild}");
             }
         }
 
@@ -634,7 +644,8 @@ internal sealed class PythonModuleEmitter(
                 }
                 else
                 {
-                    w.Line($"_bq_o.{field.Name} = None if _bq_t{slot} == 0 or _bq_p == 0 else {read}");
+                    var absentVector = field.HasEmptyDefault ? "[]" : "None";
+                    w.Line($"_bq_o.{field.Name} = {absentVector} if _bq_t{slot} == 0 or _bq_p == 0 else {read}");
                 }
 
                 continue;
@@ -651,9 +662,9 @@ internal sealed class PythonModuleEmitter(
             else
             {
                 var absent =
-                    field.Type.Kind is TypeKind.Scalar or TypeKind.Enum && !field.IsOptionalScalar
-                        ? DefaultLiteral(field)
-                        : "None";
+                    field.HasEmptyDefault ? (IsBytes(field.Type) ? "bytearray()" : "[]")
+                    : field.HasValueWhenAbsent ? DefaultLiteral(field)
+                    : "None";
                 w.Line($"_bq_o.{field.Name} = {absent} if _bq_p == 0 else {readField}");
             }
         }

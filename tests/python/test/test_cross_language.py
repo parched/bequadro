@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from generated import bequadro
-from generated.Bequadro_.Tests import Equality, Evolution, Kitchen, Limits
+from generated.Bequadro_.Tests import Defaults, Equality, Evolution, Kitchen, Limits
 
 FIXTURES = Path(__file__).parents[3] / "artifacts" / "cross-language"
 
@@ -31,6 +31,7 @@ REWRITES: dict[str, Rewrite] = {
     "Bequadro.Tests.Equality.Measure": _rewrite(Equality.Measure),
     "Bequadro.Tests.Limits.LargestHolder": _rewrite(Limits.LargestHolder),
     "Bequadro.Tests.Evolution.After": _rewrite(Evolution.After),
+    "Bequadro.Tests.Defaults.Defaulted": _rewrite(Defaults.Defaulted),
 }
 
 
@@ -54,6 +55,7 @@ TABLES: dict[str, type[bequadro.Table]] = {
     "Bequadro.Tests.Equality.Measure": Equality.Measure,
     "Bequadro.Tests.Limits.LargestHolder": Limits.LargestHolder,
     "Bequadro.Tests.Evolution.After": Evolution.After,
+    "Bequadro.Tests.Defaults.Defaulted": Defaults.Defaulted,
 }
 
 

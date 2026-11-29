@@ -21,6 +21,8 @@ MODULES = [
     "generated.PyNames.Sub",
     "generated.PyNames.Sub.annotations_",
     "generated.PyNames.Shared_",
+    "generated.PyNames.bytearray_",
+    "generated.PyNames.isinstance_",
 ]
 
 
@@ -74,6 +76,20 @@ def test_declarations_named_like_module_bindings_are_renamed() -> None:
     assert "bequadro" not in vars(generated) or vars(generated)["bequadro"] is bequadro
     assert PyNames.Shared(a=1).a == 1
     assert importlib.import_module("generated.PyNames.Shared_").InShared(a=1).a == 1
+
+
+def test_namespaces_named_like_built_ins_are_renamed_below_the_top_level() -> None:
+    """Importing a subpackage binds its name in the parent package, whose generated code calls bytearray and
+    isinstance."""
+    first = importlib.import_module("generated.PyNames.bytearray_").Item(a=1)
+    second = importlib.import_module("generated.PyNames.isinstance_").Item(a=2)
+    assert PyNames.UsesBuiltIns().data == bytearray()
+    value = PyNames.UsesBuiltIns(first=first, second=second)
+    parsed = bequadro.parse(PyNames.UsesBuiltIns, bequadro.write(value))
+    assert parsed.data == bytearray()
+    assert parsed == PyNames.UsesBuiltIns(first=parsed.first, second=parsed.second)
+    assert parsed.first is not None and parsed.first.a == 1
+    assert parsed.second is not None and parsed.second.a == 2
 
 
 def test_enums_named_like_generated_locals_read_their_values() -> None:

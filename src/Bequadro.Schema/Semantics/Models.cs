@@ -193,6 +193,19 @@ internal sealed record TableFieldModel(
     /// generation never sees one. Its slot stays unused.
     /// </summary>
     public bool IsDeprecated { get; init; }
+
+    /// <summary>
+    /// Whether a vector field defaults to empty (<c>= []</c>): it is never null, an absent field reads as empty, and an
+    /// empty value isn't written. <see cref="Default"/> is only for scalars and enums.
+    /// </summary>
+    public bool HasEmptyDefault { get; init; }
+
+    /// <summary>
+    /// Whether the field has a value even when absent on the wire, without being required: a scalar or enum that isn't
+    /// optional, or a vector that defaults to empty.
+    /// </summary>
+    public bool HasValueWhenAbsent =>
+        (Type.Kind is TypeKind.Scalar or TypeKind.Enum && !IsOptionalScalar) || HasEmptyDefault;
 }
 
 /// <param name="Namespace">The schema namespace.</param>

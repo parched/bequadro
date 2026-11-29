@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse, type TableCodec, Writer } from "../generated/bequadro.ts";
+import * as Defaults from "../generated/Bequadro_/Tests/Defaults.ts";
 import * as Equality from "../generated/Bequadro_/Tests/Equality.ts";
 import * as Evolution from "../generated/Bequadro_/Tests/Evolution.ts";
 import * as Kitchen from "../generated/Bequadro_/Tests/Kitchen.ts";
@@ -33,6 +34,8 @@ const rewrites: Readonly<Record<string, Rewrite>> = {
     Limits.LargestHolder.write(Limits.LargestHolder.parse(input, { shareStrings }), { shareStrings }),
   "Bequadro.Tests.Evolution.After": (input, shareStrings) =>
     Evolution.After.write(Evolution.After.parse(input, { shareStrings }), { shareStrings }),
+  "Bequadro.Tests.Defaults.Defaulted": (input, shareStrings) =>
+    Defaults.Defaulted.write(Defaults.Defaulted.parse(input, { shareStrings }), { shareStrings }),
 };
 
 const codecs: Readonly<Record<string, TableCodec<unknown, unknown>>> = {
@@ -42,6 +45,7 @@ const codecs: Readonly<Record<string, TableCodec<unknown, unknown>>> = {
   "Bequadro.Tests.Equality.Measure": Equality.$c_Measure,
   "Bequadro.Tests.Limits.LargestHolder": Limits.$c_LargestHolder,
   "Bequadro.Tests.Evolution.After": Evolution.$c_After,
+  "Bequadro.Tests.Defaults.Defaulted": Defaults.$c_Defaulted,
 };
 
 /** A fixture as Node reads it: a Buffer, whose slice is a view, unlike a Uint8Array's (TS-008). */

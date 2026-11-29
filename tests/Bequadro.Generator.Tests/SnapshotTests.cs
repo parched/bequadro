@@ -73,6 +73,8 @@ public class SnapshotTests
             shapes: [Shape];
             strict: Strict;
             visible: bool = true;
+            tags: [string] = [];
+            parts: [Shape] = [];
         }
 
         /// Value equality.
@@ -86,6 +88,7 @@ public class SnapshotTests
             shape: Shape;
             strict: Strict;
             weights: [float];
+            steps: [int] = [];
         }
         """;
 

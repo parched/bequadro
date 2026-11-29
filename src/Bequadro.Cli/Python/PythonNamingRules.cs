@@ -102,8 +102,17 @@ internal sealed class PythonNamingRules : NamingRules
 
     public override bool NamespacesAreFiles => true;
 
+    /// <summary>
+    /// A subpackage is bound in its parent package once imported, so below the top level a segment named like a built-in
+    /// would replace that built-in for the parent's generated code, which calls some (<c>bytearray</c>,
+    /// <c>isinstance</c>). A top-level package is bound in the output package's <c>__init__.py</c>, which has no code.
+    /// </summary>
     public override bool IsUsableNamespaceSegment(TargetNamespace parent, string segment) =>
-        !Keywords.Contains(segment) && !IsDunder(segment) && !IsInternal(segment) && segment != FutureImport;
+        !Keywords.Contains(segment)
+        && !IsDunder(segment)
+        && !IsInternal(segment)
+        && segment != FutureImport
+        && (parent.IsRoot || !PythonBuiltIns.Names.Contains(segment));
 
     public override bool IsUsableDeclarationName(DeclarationModel declaration, TargetNamespace ns, string name) =>
         !Keywords.Contains(name)

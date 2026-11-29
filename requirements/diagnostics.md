@@ -37,7 +37,7 @@ IDs are stable. Never renumber an ID or reuse a removed one.
 | BQ2004 | Type not included | A type reference resolves to a declaration in a file that is not the current file or one it includes, directly or transitively. |
 | BQ2005 | Undeclared attribute | A non-built-in attribute is used without an `attribute` declaration before it (SCH-011). |
 | BQ2006 | Duplicate member name | A field, enum value or union member name repeats within a declaration. |
-| BQ2007 | Invalid default value | A default doesn't match the field type, is out of range, or isn't a plain literal (SCH-010). |
+| BQ2007 | Invalid default value | A default doesn't match the field type (a vector's only default is `[]`), is out of range, or isn't a plain literal (SCH-010). |
 | BQ2008 | Invalid required field | `required` is used on a scalar or enum field, or on a struct field. |
 | BQ2009 | Invalid struct field type | A struct field is not a scalar, enum or struct. |
 | BQ2010 | Empty struct | A struct has no fields. |
@@ -46,7 +46,7 @@ IDs are stable. Never renumber an ID or reuse a removed one.
 | BQ2013 | Invalid union | A member is not a table or struct, there are no members or more than 255, or discriminator values are invalid: not integer literals, not ascending, or outside 1 to 255. |
 | BQ2014 | Enum field has no zero value | An enum field has no default and the enum doesn't define 0. |
 | BQ2015 | Nested vector | A vector's element type is a vector. |
-| BQ2016 | Default not allowed | A default is given for a non-scalar field or a struct field. |
+| BQ2016 | Default not allowed | A default is given for a string, struct, table or union field, a `required` field, or a struct field. |
 | BQ2018 | Invalid root type | `root_type` doesn't name a table declared before it, by its full name or its name in the current namespace (SCH-002). |
 | BQ2020 | Invalid Bequadro attribute | An attribute starting with `bequadro_` is unknown, is used on an element it isn't valid on (SCH-011), or is given a value. |
 | BQ2021 | Struct too large | A struct is larger than 65,520 bytes (SCH-006). |

@@ -1,0 +1,29 @@
+// SCH-010, SER-004: vectors that default to empty. Plain has Defaulted's fields without defaults, in the same slots, so
+// it writes buffers in which they are absent, or present but empty, for Defaulted to read.
+namespace Bequadro.Tests.Defaults;
+
+table Leaf { n: int; }
+
+struct Pair { a: int; b: short; }
+
+union Choice { Leaf, Pair }
+
+table Plain
+{
+    ints: [int];
+    bytes: [ubyte];
+    names: [string];
+    leaves: [Leaf];
+    pairs: [Pair];
+    choices: [Choice];
+}
+
+table Defaulted
+{
+    ints: [int] = [];
+    bytes: [ubyte] = [];
+    names: [string] = [];
+    leaves: [Leaf] = [];
+    pairs: [Pair] = [];
+    choices: [Choice] = [];
+}

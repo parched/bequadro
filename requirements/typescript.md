@@ -93,19 +93,20 @@ Acceptance criteria:
 
 - **The table type** `Name` is an interface with one mutable property per field, in declaration order. It describes the objects that `parse` and `create` return, so every field is present:
   - A scalar or enum field without `= null` is a required property: `hp: number`.
+  - A vector that defaults to empty (`= []`, SCH-010) is a required property too: `tags: string[]`.
   - A `required` field is a required property of a non-optional type: `name: string`.
   - Every other field (strings, tables, vectors, structs, unions and optional scalars) is optional with `| undefined`: `name?: string | undefined`.
 - **The input type** `NameInit` is what `write` accepts. It has the same properties, except that:
-  - scalar and enum fields are optional, and a missing one is written as its default (SER-004);
+  - scalar and enum fields, and vectors that default to empty, are optional, and a missing one is written as its default (SER-004);
   - table, struct and union fields refer to the input types of those declarations (`WeaponInit`), and vectors are `readonly` arrays of input types.
 
   `required` fields stay required. With `--require-scalars-without-default`, scalar and enum fields that have no default in the schema are required too.
 - A value of the table type is assignable to its input type, so a parsed object can be written back without conversion.
 - **The companion** `const Name` has:
-  - `create(init)`, which returns a new object with every field property present, in declaration order: the given value, otherwise the field's default (for scalars and enums) or `undefined`. Its parameter is the table type with scalar and enum fields optional (unless required with `--require-scalars-without-default`), and every other non-required field optional. It is shallow: nested values must already be of their table, struct or union types, and are used as given, not copied. The parameter itself is optional when no property is required.
+  - `create(init)`, which returns a new object with every field property present, in declaration order: the given value, otherwise the field's default (for scalars and enums, and a new empty array or `Uint8Array` for vectors that default to empty) or `undefined`. Its parameter is the table type with scalar and enum fields optional (unless required with `--require-scalars-without-default`), and every other non-required field optional. It is shallow: nested values must already be of their table, struct or union types, and are used as given, not copied. The parameter itself is optional when no property is required.
   - `write(value, options?)` and `parse(buffer, options?)` (TS-011).
   - `equals(a, b)`, only for a table declared with `bequadro_value_equality` (TS-010).
-- Objects returned by `parse` and `create` are plain objects: their prototype is `Object.prototype`, and every field is an own property, in declaration order, so all objects of one table share a shape. An absent field is `undefined`, or its default for scalars and enums.
+- Objects returned by `parse` and `create` are plain objects: their prototype is `Object.prototype`, and every field is an own property, in declaration order, so all objects of one table share a shape. An absent field is `undefined`, or its default for scalars and enums. An absent vector that defaults to empty is a new empty array or `Uint8Array` in each object.
 - A run of `///` comments becomes a `/** ... */` comment on the interfaces and the companion, or on the property.
 
 Design decisions:
@@ -191,10 +192,13 @@ Acceptance criteria:
 - A vector of `T` is `T[]` in the table type and `readonly TInit[]` in the input type. Consumers may assign any array.
 - A vector of `ubyte` is `Uint8Array` in both types. Writing accepts any `Uint8Array` (TS-011), including a Node `Buffer`.
 - Parsed vectors are fresh arrays, and a parsed `Uint8Array` is a plain `Uint8Array` holding a copy, never a view of the input buffer, even when the input is a Node `Buffer`, whose `slice` returns a view (SER-010).
+- A vector that defaults to empty (SCH-010) isn't written when it is empty (an array, or a `Uint8Array` for `[ubyte]`), nor when it is missing, `undefined` or `null`, which the input type means as its default (SER-004). An empty value of the wrong kind, such as `[]` for a `[ubyte]` field, is rejected as a nonempty one is (TS-011).
 
 Design decisions:
 
 - Plain arrays, not typed arrays, so vectors can grow: `push` and `splice` work on parsed values. `[ubyte]` is the exception, because byte payloads are almost always passed on whole, and `Uint8Array` is what other APIs take.
+- Each object gets its own empty array for a vector that defaults to empty, because arrays are mutable: a shared one would let a `push` on one object change every other.
+- A missing, `undefined` or `null` vector that defaults to empty is left out like an empty one, rather than rejected as C# and Python reject a null one, because the input type leaves defaulted fields out, as it does scalars with defaults (TS-004). The table type, which `parse` and `create` return, has no `undefined` to write.
 
 ## TS-009 Type Mapping
 

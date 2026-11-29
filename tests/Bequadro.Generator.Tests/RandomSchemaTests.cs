@@ -476,7 +476,8 @@ public class RandomSchemaTests
                 case 6:
                     return $"{name}: {Pick(_tables)}{required};";
                 case 7:
-                    return $"{name}: [{VectorElementType()}]{required};";
+                    var emptyDefault = required.Length == 0 && Chance(3) ? " = []" : "";
+                    return $"{name}: [{VectorElementType()}]{emptyDefault}{required};";
                 default:
                     return $"{name}: string{required};";
             }

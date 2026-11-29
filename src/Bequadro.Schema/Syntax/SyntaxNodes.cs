@@ -26,6 +26,9 @@ internal enum ValueKind
     Float,
     Identifier,
     String,
+
+    /// <summary>The empty vector <c>[]</c>, which only a field's default can be. Its text is <c>[]</c>.</summary>
+    EmptyVector,
 }
 
 /// <summary>

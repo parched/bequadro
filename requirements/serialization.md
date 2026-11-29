@@ -61,7 +61,8 @@ Acceptance criteria:
 - Values are compared with the default numerically, so `0.0` and `-0.0` are equal to each other. A field whose default is `-0.0` (SCH-010) isn't written when it is `0.0` or `-0.0`, and reads back as `-0.0`; a field whose default is 0 isn't written when it is `-0.0`, and reads back as `0.0`. A NaN default is the exception, because NaN equals nothing: such a field isn't written when it is any NaN, whatever its bits, and is written when it is anything else. A NaN value of a field whose default isn't NaN is written.
 - An optional scalar (`= null`) is written whenever it is non-null, even if it equals 0.
 - A null non-required reference field, or a null `Nullable` struct or union field, is not written.
-- An empty vector is written as a vector of length 0, so it reads back as empty, not null.
+- An empty vector is written as a vector of length 0, so it reads back as empty, not null, unless the field defaults to empty (`= []`, SCH-010). Then an empty vector isn't written, and an absent one reads as empty.
+- A null vector that defaults to empty, which its C# type doesn't allow, makes the write throw `InvalidOperationException`, with a message naming the table and field, rather than being written as empty.
 - A null required field makes the write throw `InvalidOperationException`, with a message naming the table and field.
 - A null element in a vector of strings or tables makes the write throw `InvalidOperationException`.
 - A union field that is `NONE` is not written (neither slot). In a vector, a `NONE` element is written as discriminator 0 with a uoffset of 0.
@@ -72,6 +73,7 @@ Acceptance criteria:
 Design decisions:
 
 - The comparison with a default is what the C++ `FlatBufferBuilder` does (`IsTheSameAs` in `flatbuffers/base.h`): `==`, and with `FLATBUFFERS_NAN_DEFAULTS`, any NaN equals a NaN default. A writer that kept the sign of zero would write fields `flatc`'s writers leave out. If the sign of a zero matters, give the field no default, or make it optional (`= null`).
+- A null vector that defaults to empty is an error rather than another way to write the default: the property's type says it is never null, so a null is a mistake in the code that set it, and writing it as empty would hide that.
 
 ## SER-005 Determinism
 
