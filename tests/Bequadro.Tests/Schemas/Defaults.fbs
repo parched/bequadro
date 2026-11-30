@@ -1,5 +1,6 @@
-// SCH-010, SER-004: vectors that default to empty. Plain has Defaulted's fields without defaults, in the same slots, so
-// it writes buffers in which they are absent, or present but empty, for Defaulted to read.
+// SCH-010, SER-004: vectors that default to empty, and strings with defaults. Plain has Defaulted's fields without
+// defaults, in the same slots, so it writes buffers in which they are absent, or present and equal to the defaults,
+// for Defaulted to read.
 namespace Bequadro.Tests.Defaults;
 
 table Leaf { n: int; }
@@ -16,6 +17,9 @@ table Plain
     leaves: [Leaf];
     pairs: [Pair];
     choices: [Choice];
+    title: string;
+    blank: string;
+    escaped: string;
 }
 
 table Defaulted
@@ -26,4 +30,8 @@ table Defaulted
     leaves: [Leaf] = [];
     pairs: [Pair] = [];
     choices: [Choice] = [];
+    title: string = "untitled";
+    blank: string = "";
+    /// Every character that generated code escapes, and some it doesn't.
+    escaped: string = "q\"\\/\n\r\t\b\f\u0000\u001f\u007f\u0085\u2028\u2029\u202e\u2066\u00ad\u180e\u200b\u200d\u2060\u206f\ufeff\ufffbé😀\ud83d\ude00";
 }

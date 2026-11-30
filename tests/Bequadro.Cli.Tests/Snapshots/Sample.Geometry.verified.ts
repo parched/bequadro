@@ -189,6 +189,7 @@ export interface Drawing {
   tags: string[];
   blob: $bq.Bytes;
   parts: (Shape | undefined)[];
+  subtitle: string;
 }
 
 /**
@@ -220,13 +221,14 @@ export interface DrawingInit {
   tags?: readonly string[] | undefined;
   blob?: $bq.Bytes | undefined;
   parts?: readonly (ShapeInit | undefined)[] | undefined;
+  subtitle?: string | undefined;
 }
 
 /**
  * Every field kind.
  */
 export const Drawing = {
-  create($init: { title: string; scale?: number | undefined; layer?: number | undefined; color?: Color | undefined; wide?: Wide | undefined; nanDefault?: number | undefined; origin?: Point | undefined; bounds: Box; label?: Label | undefined; shape?: Shape | undefined; requiredShape: Shape; weights?: number[] | undefined; colors?: Color[] | undefined; bytes?: $bq.Bytes | undefined; names?: string[] | undefined; points?: Point[] | undefined; labels: Label[]; shapes?: (Shape | undefined)[] | undefined; strict?: Strict | undefined; stricts?: Strict[] | undefined; visible?: boolean | undefined; big?: bigint | undefined; tags?: string[] | undefined; blob?: $bq.Bytes | undefined; parts?: (Shape | undefined)[] | undefined; }): Drawing {
+  create($init: { title: string; scale?: number | undefined; layer?: number | undefined; color?: Color | undefined; wide?: Wide | undefined; nanDefault?: number | undefined; origin?: Point | undefined; bounds: Box; label?: Label | undefined; shape?: Shape | undefined; requiredShape: Shape; weights?: number[] | undefined; colors?: Color[] | undefined; bytes?: $bq.Bytes | undefined; names?: string[] | undefined; points?: Point[] | undefined; labels: Label[]; shapes?: (Shape | undefined)[] | undefined; strict?: Strict | undefined; stricts?: Strict[] | undefined; visible?: boolean | undefined; big?: bigint | undefined; tags?: string[] | undefined; blob?: $bq.Bytes | undefined; parts?: (Shape | undefined)[] | undefined; subtitle?: string | undefined; }): Drawing {
     return {
       title: $init.title,
       scale: $init.scale ?? 1.5,
@@ -253,6 +255,7 @@ export const Drawing = {
       tags: $init.tags ?? [],
       blob: $init.blob ?? $bq.emptyBytes(),
       parts: $init.parts ?? [],
+      subtitle: $init.subtitle ?? "Untitled \"draft\"\t\u2028\u202e",
     };
   },
   write($value: DrawingInit, $options?: $bq.WriteOptions): $bq.OwnedBytes {
@@ -277,6 +280,7 @@ export interface Measure {
   weights?: number[] | undefined;
   measures?: Measure[] | undefined;
   steps: number[];
+  unit: string;
 }
 
 /**
@@ -293,13 +297,14 @@ export interface MeasureInit {
   weights?: readonly number[] | undefined;
   measures?: readonly MeasureInit[] | undefined;
   steps?: readonly number[] | undefined;
+  unit?: string | undefined;
 }
 
 /**
  * Value equality.
  */
 export const Measure = {
-  create($init: { name: string; amount?: number | undefined; limit?: number | undefined; origin?: Point | undefined; label?: Label | undefined; measure?: Measure | undefined; shape?: Shape | undefined; weights?: number[] | undefined; measures?: Measure[] | undefined; steps?: number[] | undefined; }): Measure {
+  create($init: { name: string; amount?: number | undefined; limit?: number | undefined; origin?: Point | undefined; label?: Label | undefined; measure?: Measure | undefined; shape?: Shape | undefined; weights?: number[] | undefined; measures?: Measure[] | undefined; steps?: number[] | undefined; unit?: string | undefined; }): Measure {
     return {
       name: $init.name,
       amount: $init.amount ?? 0,
@@ -311,6 +316,7 @@ export const Measure = {
       weights: $init.weights,
       measures: $init.measures,
       steps: $init.steps ?? [],
+      unit: $init.unit ?? "",
     };
   },
   write($value: MeasureInit, $options?: $bq.WriteOptions): $bq.OwnedBytes {
@@ -333,6 +339,7 @@ export const Measure = {
         && $bq.equalVectors($a.weights, $b.weights, $bq.equalNumbers)
         && $bq.equalVectors($a.measures, $b.measures, Measure.equals)
         && $bq.equalVectors($a.steps, $b.steps, $bq.equalIdentical)
+        && $a.unit === $b.unit
       )
     );
   },
@@ -477,7 +484,8 @@ export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
     const $o27 = $writer.writeStringVector($bq.unlessEmptyArray($value.tags), "Sample.Geometry.Drawing", "tags");
     const $o28 = $writer.writeBytes($bq.unlessEmptyBytes($value.blob), "Sample.Geometry.Drawing", "blob");
     const $u30 = $writer.writeUnionVector($c_Shape, $bq.unlessEmptyArray($value.parts), "Sample.Geometry.Drawing", "parts");
-    $writer.startTable(31);
+    const $o31 = $writer.writeString($value.subtitle, "Sample.Geometry.Drawing", "subtitle", "Untitled \"draft\"\t\u2028\u202e");
+    $writer.startTable(32);
     $writer.addScalarField(1, $bq.Float64, $value.scale, 1.5, "Sample.Geometry.Drawing", "scale");
     $writer.addScalarField(4, $bq.Int64, $value.wide, 0n, "Sample.Geometry.Drawing", "wide");
     $writer.addStruct(6, $c_Point, $value.origin, "Sample.Geometry.Drawing", "origin");
@@ -504,6 +512,7 @@ export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
     $writer.addOffset(28, $o28);
     $writer.addOffset(29, $u30[0]);
     $writer.addOffset(30, $u30[1]);
+    $writer.addOffset(31, $o31);
     $writer.addScalarField(3, $bq.Uint8, $value.color, 3, "Sample.Geometry.Drawing", "color");
     $writer.addUnionType(9, $u10[0]);
     $writer.addUnionType(11, $u12[0]);
@@ -538,6 +547,7 @@ export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
       tags: [],
       blob: $bq.emptyBytes(),
       parts: [],
+      subtitle: "Untitled \"draft\"\t\u2028\u202e",
     });
   },
   fill($reader: $bq.Reader, $table: number, $value: Drawing): void {
@@ -589,6 +599,8 @@ export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
     $p = $reader.field($table, 28);
     if ($p !== 0) $value.blob = $reader.readBytes($p);
     $value.parts = $reader.readUnionVector($c_Shape, $table, 30) ?? [];
+    $p = $reader.field($table, 31);
+    if ($p !== 0) $value.subtitle = $reader.readString($p);
   },
 };
 
@@ -602,7 +614,8 @@ export const $c_Measure: $bq.TableCodec<Measure, MeasureInit> = {
     const $o8 = $writer.writeScalarVector($bq.Float32, $value.weights, "Sample.Geometry.Measure", "weights");
     const $o9 = $writer.writeTableVector($c_Measure, $value.measures, "Sample.Geometry.Measure", "measures");
     const $o10 = $writer.writeScalarVector($bq.Int32, $bq.unlessEmptyArray($value.steps), "Sample.Geometry.Measure", "steps");
-    $writer.startTable(11);
+    const $o11 = $writer.writeString($value.unit, "Sample.Geometry.Measure", "unit", "");
+    $writer.startTable(12);
     $writer.addScalarField(1, $bq.Float64, $value.amount, 0, "Sample.Geometry.Measure", "amount");
     $writer.addStruct(3, $c_Point, $value.origin, "Sample.Geometry.Measure", "origin");
     $writer.addOffset(0, $o0);
@@ -613,6 +626,7 @@ export const $c_Measure: $bq.TableCodec<Measure, MeasureInit> = {
     $writer.addOffset(8, $o8);
     $writer.addOffset(9, $o9);
     $writer.addOffset(10, $o10);
+    $writer.addOffset(11, $o11);
     $writer.addUnionType(6, $u7[0]);
     return $writer.endTable("Sample.Geometry.Measure");
   },
@@ -628,6 +642,7 @@ export const $c_Measure: $bq.TableCodec<Measure, MeasureInit> = {
       weights: undefined,
       measures: undefined,
       steps: [],
+      unit: "",
     });
   },
   fill($reader: $bq.Reader, $table: number, $value: Measure): void {
@@ -652,6 +667,8 @@ export const $c_Measure: $bq.TableCodec<Measure, MeasureInit> = {
     if ($p !== 0) $value.measures = $reader.readTableVector($c_Measure, $p);
     $p = $reader.field($table, 10);
     if ($p !== 0) $value.steps = $reader.readScalarVector<number>($bq.Int32, $p);
+    $p = $reader.field($table, 11);
+    if ($p !== 0) $value.unit = $reader.readString($p);
   },
 };
 

@@ -522,9 +522,9 @@ export class Writer {
     return this.offset;
   }
 
-  /** Writes a string, or returns 0 for an absent one. */
-  writeString(value: unknown, table: string, field: string): number {
-    if (value === undefined || value === null) {
+  /** Writes a string, or returns 0 for an absent one, or one equal to the field's default. */
+  writeString(value: unknown, table: string, field: string, defaultValue?: string): number {
+    if (value === undefined || value === null || value === defaultValue) {
       return 0;
     }
 

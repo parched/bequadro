@@ -267,6 +267,18 @@ public class RandomSchemaTests
 
         private static readonly string[] FloatTypes = ["float", "double", "float32", "float64"];
 
+        /// <summary>String defaults, with the escapes generated code has to write.</summary>
+        private static readonly string[] StringLiterals =
+        [
+            "\"\"",
+            "\"text\"",
+            "\"\\\"quoted\\\" \\\\ back\"",
+            "\"lines\\n\\r\\t\\u2028\\u0085\"",
+            "\"\\u0000\\u007f\"",
+            "\"\u00e9 \\ud83d\\ude00\"",
+            "\"0.0\"",
+        ];
+
         private static readonly Dictionary<string, string[]> IntegerLiterals = new()
         {
             ["byte"] = ["-128", "127", "-1"],
@@ -479,7 +491,8 @@ public class RandomSchemaTests
                     var emptyDefault = required.Length == 0 && Chance(3) ? " = []" : "";
                     return $"{name}: [{VectorElementType()}]{emptyDefault}{required};";
                 default:
-                    return $"{name}: string{required};";
+                    var stringDefault = required.Length == 0 && Chance(3) ? $" = {Pick(StringLiterals)}" : "";
+                    return $"{name}: string{stringDefault}{required};";
             }
         }
 

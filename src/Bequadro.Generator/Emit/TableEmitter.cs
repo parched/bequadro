@@ -173,14 +173,17 @@ internal static class TableEmitter
             resultType = "(int Type, int Offset)";
         }
 
-        if (field.HasEmptyDefault)
+        if (field.HasReferenceDefault)
         {
-            // Never null, so a null is a mistake to report rather than to write as the default
+            // Never null, so a null is a mistake to report rather than to write as the default. The default isn't written
             var isNull = TypeNames.Literal($"Field '{field.SchemaName}' of table '{model.SchemaFullName}' is null.");
             writer.Line(
                 $"{TypeNames.Of(field.Type)} {local} = value.{field.Name} ?? throw new {TypeNames.InvalidOperationException}({isNull});"
             );
-            writer.Line($"{resultType} offset{field.Slot} = {local}.Count != 0 ? {write} : default;");
+            var notDefault = field.StringDefault is { } text
+                ? $"{local} != {TypeNames.Literal(text)}"
+                : $"{local}.Count != 0";
+            writer.Line($"{resultType} offset{field.Slot} = {notDefault} ? {write} : default;");
         }
         else if (source is not null)
         {
@@ -290,6 +293,7 @@ internal static class TableEmitter
         field.Default switch
         {
             null when field.HasEmptyDefault => $"global::System.Array.Empty<{TypeNames.Of(field.Type.Element!)}>()",
+            null when field.StringDefault is { } text => TypeNames.Literal(text),
             null => null,
             { EnumMember: { } member } => $"{TypeNames.Of(field.Type)}.{Naming.Escape(member)}",
             { } constant => field.Type.Scalar switch

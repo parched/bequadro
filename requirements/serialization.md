@@ -62,7 +62,8 @@ Acceptance criteria:
 - An optional scalar (`= null`) is written whenever it is non-null, even if it equals 0.
 - A null non-required reference field, or a null `Nullable` struct or union field, is not written.
 - An empty vector is written as a vector of length 0, so it reads back as empty, not null, unless the field defaults to empty (`= []`, SCH-010). Then an empty vector isn't written, and an absent one reads as empty.
-- A null vector that defaults to empty, which its C# type doesn't allow, makes the write throw `InvalidOperationException`, with a message naming the table and field, rather than being written as empty.
+- A string with a default (SCH-010) equal to the default, by ordinal comparison, isn't written, and an absent one reads as the default.
+- A null vector that defaults to empty, or a null string with a default, which their C# types don't allow, makes the write throw `InvalidOperationException`, with a message naming the table and field, rather than being written as the default.
 - A null required field makes the write throw `InvalidOperationException`, with a message naming the table and field.
 - A null element in a vector of strings or tables makes the write throw `InvalidOperationException`.
 - A union field that is `NONE` is not written (neither slot). In a vector, a `NONE` element is written as discriminator 0 with a uoffset of 0.
@@ -73,14 +74,14 @@ Acceptance criteria:
 Design decisions:
 
 - The comparison with a default is what the C++ `FlatBufferBuilder` does (`IsTheSameAs` in `flatbuffers/base.h`): `==`, and with `FLATBUFFERS_NAN_DEFAULTS`, any NaN equals a NaN default. A writer that kept the sign of zero would write fields `flatc`'s writers leave out. If the sign of a zero matters, give the field no default, or make it optional (`= null`).
-- A null vector that defaults to empty is an error rather than another way to write the default: the property's type says it is never null, so a null is a mistake in the code that set it, and writing it as empty would hide that.
+- A null vector that defaults to empty, or a null string with a default, is an error rather than another way to write the default: the property's type says it is never null, so a null is a mistake in the code that set it, and writing it as the default would hide that.
 
 ## SER-005 Determinism
 
 Acceptance criteria:
 
 - Writing equal object graphs (same structure, values and sharing) always produces identical bytes, whatever the thread, process, platform or runtime instance.
-- The C#, TypeScript and Python writers produce identical bytes for equal graphs written with the same `shareStrings` setting. In TypeScript, a scalar left out of an input object (TS-004) counts as equal to its default. The one exception is the bits of NaN values. JavaScript can't control them: it always writes the canonical quiet NaN, whose sign bit differs from .NET's `double.NaN`. Python writes a `double` NaN's bits as they are, but the NaNs Python creates (`math.nan`, `float("nan")`) have the sign bit clear too, and parsing then writing a `float` (32-bit) signalling NaN may make it quiet, depending on the CPython version (PY-011).
+- The C#, TypeScript and Python writers produce identical bytes for equal graphs written with the same `shareStrings` setting. In TypeScript, a scalar left out of an input object (TS-004) counts as equal to its default. There are two exceptions. Python compares a string with its default by code points, so it writes a string that spells a character of the default as a surrogate pair, which C# and TypeScript leave out (PY-011). The other is the bits of NaN values. JavaScript can't control them: it always writes the canonical quiet NaN, whose sign bit differs from .NET's `double.NaN`. Python writes a `double` NaN's bits as they are, but the NaNs Python creates (`math.nan`, `float("nan")`) have the sign bit clear too, and parsing then writing a `float` (32-bit) signalling NaN may make it quiet, depending on the CPython version (PY-011).
 - Output never depends on hash codes, the iteration order of hash-based collections, or memory addresses.
 
 Design decisions:

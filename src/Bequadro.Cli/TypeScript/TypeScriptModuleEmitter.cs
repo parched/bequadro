@@ -327,8 +327,8 @@ internal sealed class TypeScriptModuleEmitter
     }
 
     /// <summary>
-    /// Whether a field is always present on the table type: scalars and enums that aren't optional, vectors that default
-    /// to empty, and required fields.
+    /// Whether a field is always present on the table type: required fields and those with a value when absent
+    /// (<see cref="TableFieldModel.HasValueWhenAbsent"/>).
     /// </summary>
     private static bool IsAlwaysPresent(TableFieldModel field) => field.IsRequired || field.HasValueWhenAbsent;
 
@@ -405,14 +405,12 @@ internal sealed class TypeScriptModuleEmitter
             var slot = field.Slot;
             var fieldName = Literal(field.SchemaName);
             // An empty value is only left out if it is of the field's kind, so that one of the wrong kind is rejected
-            var unlessEmpty = field.Type.Element is { Kind: TypeKind.Scalar, Scalar: ScalarKind.UInt8 }
-                ? "unlessEmptyBytes"
-                : "unlessEmptyArray";
+            var unlessEmpty = field.Type.IsBytes ? "unlessEmptyBytes" : "unlessEmptyArray";
             var value =
                 field.IsRequired ? $"$bq.required($value.{field.Name}, {table}, {fieldName})"
                 : field.HasEmptyDefault ? $"$bq.{unlessEmpty}($value.{field.Name})"
                 : $"$value.{field.Name}";
-            var write = WriteChild(field.Type, value, table, fieldName);
+            var write = WriteChild(field.Type, value, table, fieldName, field.StringDefault);
             w.Line(
                 (IsPair(field), locals) switch
                 {
@@ -446,11 +444,13 @@ internal sealed class TypeScriptModuleEmitter
 
     /// <summary>
     /// The call that writes an out-of-line field's value, which gives 0, or <c>[0, 0]</c> for a union or a vector of
-    /// unions, when it is absent.
+    /// unions, when it is absent. A string equal to its default gives 0 too.
     /// </summary>
-    private string WriteChild(TypeModel type, string value, string table, string field) =>
+    private string WriteChild(TypeModel type, string value, string table, string field, string? stringDefault = null) =>
         type.Kind switch
         {
+            TypeKind.String when stringDefault is not null =>
+                $"$writer.writeString({value}, {table}, {field}, {Literal(stringDefault)})",
             TypeKind.String => $"$writer.writeString({value}, {table}, {field})",
             TypeKind.Table => $"$writer.writeTable({CodecRef(type)}, {value})",
             TypeKind.Union => $"{CodecRef(type)}.write($writer, {value})",
@@ -768,8 +768,7 @@ internal sealed class TypeScriptModuleEmitter
             TypeKind.String => "string",
             TypeKind.Enum => TypeRef(type),
             TypeKind.Struct or TypeKind.Table or TypeKind.Union => input ? InputRef(type) : TypeRef(type),
-            TypeKind.Vector when type.Element!.Kind == TypeKind.Scalar && type.Element.Scalar == ScalarKind.UInt8 =>
-                "$bq.Bytes",
+            TypeKind.Vector when type.IsBytes => "$bq.Bytes",
             TypeKind.Vector => (input ? "readonly " : "") + ElementType(type.Element!, input) + "[]",
             _ => throw new InvalidOperationException($"Unexpected type {type.Kind}."),
         };
@@ -851,9 +850,9 @@ internal sealed class TypeScriptModuleEmitter
         var type = field.Type;
         return type.Kind switch
         {
-            TypeKind.Vector when type.Element!.Kind == TypeKind.Scalar && type.Element.Scalar == ScalarKind.UInt8 =>
-                "$bq.emptyBytes()",
+            TypeKind.Vector when type.IsBytes => "$bq.emptyBytes()",
             TypeKind.Vector => "[]",
+            TypeKind.String => Literal(field.StringDefault!),
             TypeKind.Enum => EnumMember(type, field.Default),
             _ => ZeroOrConstant(type.Scalar, field.Default),
         };
@@ -899,12 +898,9 @@ internal sealed class TypeScriptModuleEmitter
     }
 
     /// <summary>
-    /// A double-quoted string literal. Schema names are identifiers, so only paths need escaping.
+    /// A double-quoted string literal, for names, paths and string defaults.
     /// </summary>
-    private static string Literal(string text) =>
-        "\""
-        + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)
-        + "\"";
+    private static string Literal(string text) => StringLiteral.Quote(text);
 
     private static void Doc(SourceWriter w, EquatableArray<string> lines, string? renamedFrom)
     {

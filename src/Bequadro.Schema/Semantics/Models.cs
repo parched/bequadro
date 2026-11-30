@@ -64,6 +64,11 @@ internal sealed record TypeModel(
     public bool IsInline => Kind is TypeKind.Scalar or TypeKind.Enum or TypeKind.Struct;
 
     /// <summary>
+    /// True for <c>[ubyte]</c>, which TypeScript and Python represent as bytes rather than a list.
+    /// </summary>
+    public bool IsBytes => Kind == TypeKind.Vector && Element is { Kind: TypeKind.Scalar, Scalar: ScalarKind.UInt8 };
+
+    /// <summary>
     /// The size in bytes when stored inline, or 4 (a uoffset) for offset types.
     /// </summary>
     public int InlineSize =>
@@ -201,11 +206,23 @@ internal sealed record TableFieldModel(
     public bool HasEmptyDefault { get; init; }
 
     /// <summary>
+    /// The default of a string field (<c>= "text"</c>), or null if it has none. With one, the field is never null, an
+    /// absent field reads as the default, and a value equal to the default (by ordinal comparison) isn't written.
+    /// </summary>
+    public string? StringDefault { get; init; }
+
+    /// <summary>
     /// Whether the field has a value even when absent on the wire, without being required: a scalar or enum that isn't
-    /// optional, or a vector that defaults to empty.
+    /// optional, a vector that defaults to empty, or a string with a default.
     /// </summary>
     public bool HasValueWhenAbsent =>
-        (Type.Kind is TypeKind.Scalar or TypeKind.Enum && !IsOptionalScalar) || HasEmptyDefault;
+        (Type.Kind is TypeKind.Scalar or TypeKind.Enum && !IsOptionalScalar) || HasReferenceDefault;
+
+    /// <summary>
+    /// Whether a vector or string field has a default (<see cref="HasEmptyDefault"/>, <see cref="StringDefault"/>): it is
+    /// never null, so a null is an error to write, and a value equal to the default isn't written.
+    /// </summary>
+    public bool HasReferenceDefault => HasEmptyDefault || StringDefault is not null;
 }
 
 /// <param name="Namespace">The schema namespace.</param>

@@ -96,7 +96,7 @@ Acceptance criteria:
   - the name of a table or struct that `flatc` finds when it looks the field's name up as a type (SCH-012), or of one it may find because its file may be read first.
 - Field IDs (vtable slots) are assigned in declaration order starting at 0. A union field takes two consecutive slots: the `_type` discriminator first, then the value.
 - `required` is valid only on non-scalar fields: strings, structs, tables, unions and vectors. Using it on a scalar or enum field produces BQ2008.
-- Defaults (SCH-010) are valid only on scalar, enum and vector fields, and not on a `required` field. A default on any other field produces BQ2016.
+- Defaults (SCH-010) are valid only on scalar, enum, string and vector fields, and not on a `required` field. A default on any other field produces BQ2016.
 - A field with the `deprecated` attribute keeps its slots, two for a union, so the fields after it keep theirs, but no target generates it. Writing never writes it, and parsing ignores it in a buffer written before it was deprecated, as it does a field from a newer schema. It is checked like any other field: its type must resolve, its name must be unique and not clash, and its default must be valid. With `required` as well, it is still not generated, so it is never required.
 - A deprecated field takes part in naming in every target (NAM-002) as if it were generated, so deprecating a field never renames another one.
 - A table may have no fields.
@@ -183,7 +183,8 @@ Acceptance criteria:
 - `= null` on a scalar or enum field makes it an *optional scalar*: absence is distinguishable from every value (SER-006). It produces BQ2007 for a field of an enum with a value named `null`.
 - Without a default, a scalar field defaults to 0 or `false`. An enum field defaults to the value 0, and if the enum has no value equal to 0 and no explicit default is given, BQ2014 is reported. With `BequadroRequireScalarsWithoutDefault`, such a field is also a `required` C# property (API-005), and with the CLI's `--require-scalars-without-default` it must be given when constructing (TS-004, PY-004), but its default on the wire is unchanged.
 - `= []` on a vector field makes it default to empty: it is never null in C# (API-005), always present in TypeScript (TS-004) and never `None` in Python (PY-004), an absent field reads as an empty vector, and an empty one isn't written (SER-004). The brackets are two tokens, so whitespace and comments may separate them. It is the only default a vector accepts: any other produces BQ2007, and so does `[]` on a scalar or enum field. Vectors of every element type accept it, unions included.
-- `= []` on a `required` vector produces BQ2016.
+- A string field may have a string literal as its default, with the escapes of SCH-001: it is never null in C#, always present in TypeScript and never `None` in Python, an absent field reads as the default, and a value equal to it, by ordinal comparison, isn't written (SER-004). Any other value produces BQ2007, and so do `"0"` and `"null"`, however they are written. Generated code keeps every character of the default, with control characters, line separators, bidirectional formatting characters and invisible format characters (the soft hyphen, U+180E, U+200B to U+200D, U+2060 to U+206F, U+FEFF and U+FFF9 to U+FFFB) escaped so they can't break, hide in or reorder a line of it.
+- A default on a `required` vector or string produces BQ2016, whatever its value.
 
 Design decisions:
 
@@ -192,7 +193,9 @@ Design decisions:
 - `flatc` rejects a hexadecimal integer as a floating-point default unless it has a binary exponent (`Parser::TryTypedValue`), and rejects `null` on a field of an enum with a value named `null` (`Parser::ParseField`).
 - `= []` is how `flatc` declares a vector that defaults to empty (`Parser::ParseSingleValue`, "The only supported default for vectors is `[]`." in `Parser::ParseField`). `flatc` accepts it only when every language it generates supports it (`Parser::SupportsDefaultVectorsAndStrings`: C++, TypeScript, Rust, Swift and Nim, and binary and JSON output), so a schema that uses it can't also be compiled by `flatc` for C#, Python, Go or Java, among others.
 - A vector that defaults to empty treats absent and empty as one value, which is what most code wants of a list. Leaving the empty value unwritten follows from that, as for a scalar equal to its default, and keeps buffers small. A vector without a default still tells absent from empty.
-- `flatc` accepts `= []` on a `required` vector, but a required field is never absent, so the default could never apply. Bequadro rejects the contradiction instead of choosing one of the two meanings.
+- `flatc` reads a string default with `ParseSingleValue` and supports it for the same languages as `= []`. It stores every default as text, with "0" for a field without one, so its code generators take a string default of `"0"`, and also `"null"`, as no default (`IsDefault` in `idl_gen_ts.cpp`). Bequadro rejects both, rather than give them a meaning that `flatc`'s generated code doesn't share.
+- Generated code escapes bidirectional formatting characters as well as invisible ones, because they change the order a line displays in, so a default holding them could make the code around it read differently from what it does.
+- `flatc` accepts a default on a `required` vector or string, but a required field is never absent, so the default could never apply. Bequadro rejects the contradiction instead of choosing one of the two meanings.
 
 ## SCH-011 Attributes
 

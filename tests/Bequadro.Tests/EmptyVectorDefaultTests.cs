@@ -19,6 +19,9 @@ public class EmptyVectorDefaultTests
             Leaves = [new Leaf { N = 3 }],
             Pairs = [new Pair { A = 4, B = 5 }],
             Choices = [new Choice(new Leaf { N = 6 }), new Choice(new Pair { A = 7 }), default],
+            Title = "t",
+            Blank = " ",
+            Escaped = "",
         };
 
     internal static Plain AllEmpty() =>
@@ -33,14 +36,14 @@ public class EmptyVectorDefaultTests
         };
 
     [Fact]
-    public void Generate_EmptyVectorDefault_IsNotNullable()
+    public void Generate_FieldsWithDefaults_AreNotNullable()
     {
         var properties = typeof(Defaulted).GetProperties(
             System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
         );
         var nullability = new System.Reflection.NullabilityInfoContext();
 
-        properties.Should().HaveCount(6);
+        properties.Should().HaveCount(9);
         properties
             .Should()
             .AllSatisfy(p => nullability.Create(p).ReadState.Should().Be(System.Reflection.NullabilityState.NotNull));

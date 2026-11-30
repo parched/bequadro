@@ -1,5 +1,6 @@
-"""SCH-010, PY-004, PY-008 and SER-004: vectors that default to empty (= []) are never None. An absent one parses as a
-new empty list, an empty one isn't written, and None can't be written."""
+"""SCH-010, PY-004, PY-008 and SER-004: vectors that default to empty (= []) and strings with defaults are never None.
+An absent one parses as its default, a new empty list for a vector, one equal to its default isn't written, and None
+can't be written."""
 
 import pytest
 
@@ -78,3 +79,34 @@ def test_none_is_rejected_naming_the_table_and_field(field: str, expected: str) 
     with pytest.raises(FlatBufferWriteError) as error:
         bequadro.write(value)
     assert str(error.value) == f"Expected {expected} for field '{field}' of 'Bequadro.Tests.Defaults.Defaulted', got NoneType."
+
+
+ESCAPED = "q\"\\/\n\r\t\b\f\x00\x1f\x7f\x85\u2028\u2029\u202e\u2066\u00ad\u180e\u200b\u200d\u2060\u206f\ufeff\ufffbé\U0001f600\U0001f600"
+
+
+def test_strings_with_defaults_start_as_and_parse_as_their_defaults_when_absent() -> None:
+    for value in (Defaults.Defaulted(), bequadro.parse(Defaults.Defaulted, ALL_ABSENT)):
+        assert value.title == "untitled"
+        assert value.blank == ""
+        assert value.escaped == ESCAPED
+
+
+def test_strings_equal_to_their_defaults_are_not_written() -> None:
+    equal = bequadro.write(Defaults.Plain(title="untitled", blank="", escaped=ESCAPED))
+    parsed = bequadro.parse(Defaults.Defaulted, equal)
+    assert parsed.escaped == ESCAPED
+    assert bequadro.write(parsed) == ALL_ABSENT
+
+
+def test_strings_that_differ_from_their_defaults_are_written() -> None:
+    parsed = bequadro.parse(Defaults.Plain, bequadro.write(Defaults.Defaulted(title="Untitled", blank=" ", escaped="")))
+    assert (parsed.title, parsed.blank, parsed.escaped) == ("Untitled", " ", "")
+
+
+@pytest.mark.parametrize("field", ["title", "blank"])
+def test_a_none_string_is_rejected_naming_the_table_and_field(field: str) -> None:
+    value = Defaults.Defaulted()
+    setattr(value, field, None)
+    with pytest.raises(FlatBufferWriteError) as error:
+        bequadro.write(value)
+    assert str(error.value) == f"Expected a str for field '{field}' of 'Bequadro.Tests.Defaults.Defaulted', got NoneType."

@@ -87,6 +87,7 @@ public sealed class TypeScriptTests : IDisposable
             tags: [string] = [];
             blob: [ubyte] = [];
             parts: [Shape] = [];
+            subtitle: string = "Untitled \"draft\"\t\u2028\u202e";
         }
 
         /// Value equality.
@@ -102,6 +103,7 @@ public sealed class TypeScriptTests : IDisposable
             weights: [float];
             measures: [Measure];
             steps: [int] = [];
+            unit: string = "";
         }
 
         table Empty {}

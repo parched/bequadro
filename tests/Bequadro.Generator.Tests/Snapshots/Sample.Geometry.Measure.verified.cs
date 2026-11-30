@@ -34,9 +34,11 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
 
     public global::System.Collections.Generic.IReadOnlyList<int> Steps { get; set; } = global::System.Array.Empty<int>();
 
+    public string Unit { get; set; } = "";
+
     public static global::Bequadro.FlatBufferSerializer<global::Sample.Geometry.Measure> Serializer => global::Bequadro.FlatBufferSerializer<global::Sample.Geometry.Measure>.Instance;
 
-    public override string ToString() => $"Measure {{ Name = {this.Name}, Amount = {this.Amount}, Limit = {this.Limit}, Origin = {this.Origin}, Label = {this.Label}, Shape = {this.Shape}, Strict = {this.Strict}, Weights = {this.Weights}, Steps = {this.Steps} }}";
+    public override string ToString() => $"Measure {{ Name = {this.Name}, Amount = {this.Amount}, Limit = {this.Limit}, Origin = {this.Origin}, Label = {this.Label}, Shape = {this.Shape}, Strict = {this.Strict}, Weights = {this.Weights}, Steps = {this.Steps}, Unit = {this.Unit} }}";
 
     public bool Equals(global::Sample.Geometry.Measure? other)
     {
@@ -50,7 +52,8 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
             && global::System.Collections.Generic.EqualityComparer<global::Sample.Geometry.Shape>.Default.Equals(this.Shape, other.Shape)
             && global::System.Collections.Generic.EqualityComparer<global::Sample.Geometry.Strict?>.Default.Equals(this.Strict, other.Strict)
             && global::Bequadro.Internal.VectorEquality.AreEqual(this.Weights, other.Weights)
-            && global::Bequadro.Internal.VectorEquality.AreEqual(this.Steps, other.Steps);
+            && global::Bequadro.Internal.VectorEquality.AreEqual(this.Steps, other.Steps)
+            && global::System.Collections.Generic.EqualityComparer<string>.Default.Equals(this.Unit, other.Unit);
     }
 
     public override bool Equals(object? obj) => this.Equals(obj as global::Sample.Geometry.Measure);
@@ -67,6 +70,7 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
         hash.Add(this.Strict);
         hash.Add(global::Bequadro.Internal.VectorEquality.Hash(this.Weights));
         hash.Add(global::Bequadro.Internal.VectorEquality.Hash(this.Steps));
+        hash.Add(this.Unit);
         return hash.ToHashCode();
     }
 
@@ -88,7 +92,9 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
         int offset9 = value.Weights is { } value9 ? writer.WriteScalarVector(value9) : default;
         global::System.Collections.Generic.IReadOnlyList<int> value10 = value.Steps ?? throw new global::System.InvalidOperationException("Field 'steps' of table 'Sample.Geometry.Measure' is null.");
         int offset10 = value10.Count != 0 ? writer.WriteScalarVector(value10) : default;
-        writer.StartTable(11);
+        string value11 = value.Unit ?? throw new global::System.InvalidOperationException("Field 'unit' of table 'Sample.Geometry.Measure' is null.");
+        int offset11 = value11 != "" ? writer.WriteString(value11) : default;
+        writer.StartTable(12);
         if (value.Amount != 0) writer.AddScalar(1, value.Amount);
         if (value.Origin is { } struct3) writer.AddStruct(3, struct3);
         if (offset0 != 0) writer.AddOffset(0, offset0);
@@ -98,6 +104,7 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
         if (offset8.Offset != 0) writer.AddOffset(8, offset8.Offset);
         if (offset9 != 0) writer.AddOffset(9, offset9);
         if (offset10 != 0) writer.AddOffset(10, offset10);
+        if (offset11 != 0) writer.AddOffset(11, offset11);
         if (offset6.Offset != 0) writer.AddScalar(5, offset6.Type);
         if (offset8.Offset != 0) writer.AddScalar(7, offset8.Type);
         return writer.EndTable<global::Sample.Geometry.Measure>();
@@ -127,5 +134,7 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
         if (position9 != 0) value.Weights = reader.ReadScalarVector<float>(position9);
         int position10 = reader.GetFieldPosition(table, 10);
         if (position10 != 0) value.Steps = reader.ReadScalarVector<int>(position10);
+        int position11 = reader.GetFieldPosition(table, 11);
+        if (position11 != 0) value.Unit = reader.ReadString(position11);
     }
 }

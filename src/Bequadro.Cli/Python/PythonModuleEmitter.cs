@@ -404,7 +404,7 @@ internal sealed class PythonModuleEmitter(
             var hasDefault = !field.IsRequired && !field.IsRequiredMember;
             var value =
                 field.HasEmptyDefault
-                    ? $"_bq.field(default_factory={(IsBytes(field.Type) ? "bytearray" : "lambda: []")})"
+                    ? $"_bq.field(default_factory={(field.Type.IsBytes ? "bytearray" : "lambda: []")})"
                 : field.HasValueWhenAbsent ? DefaultLiteral(field)
                 : "None";
             // dataclasses take a class attribute named like a field as its default, and every class has type's mro, so a
@@ -442,11 +442,6 @@ internal sealed class PythonModuleEmitter(
 
     private static bool IsAlwaysPresent(TableFieldModel field) => field.IsRequired || field.HasValueWhenAbsent;
 
-    private static bool IsBytes(TypeModel type) =>
-        type.Kind == TypeKind.Vector
-        && type.Element!.Kind == TypeKind.Scalar
-        && type.Element.Scalar == ScalarKind.UInt8;
-
     private void EmitTableWrite(SourceWriter w, TableModel model, string function, string table)
     {
         w.Line();
@@ -469,10 +464,11 @@ internal sealed class PythonModuleEmitter(
             {
                 w.Line($"_bq_f{slot} = _bq_v.{field.Name}");
                 var isPair = field.Type.Kind == TypeKind.Union || field.Type.Element?.Kind == TypeKind.Union;
-                // A vector that defaults to empty isn't written when empty, and None is passed on for the writer to
-                // reject, as the field is never None
-                var absent = field.HasEmptyDefault
-                    ? $"_bq.{(IsBytes(field.Type) ? "is_empty_bytes" : "is_empty")}(_bq_f{slot})"
+                // A vector that defaults to empty isn't written when empty, nor a string equal to its default, and None
+                // is passed on for the writer to reject, as such a field is never None
+                var absent =
+                    field.HasEmptyDefault ? $"_bq.{(field.Type.IsBytes ? "is_empty_bytes" : "is_empty")}(_bq_f{slot})"
+                    : field.StringDefault is { } text ? $"_bq_f{slot} == {Literal(text)}"
                     : $"_bq_f{slot} is None";
                 w.Line($"_bq_o{slot} = {(isPair ? "(0, 0)" : "0")} if {absent} else {writeChild}");
             }
@@ -665,7 +661,7 @@ internal sealed class PythonModuleEmitter(
             else
             {
                 var absent =
-                    field.HasEmptyDefault ? (IsBytes(field.Type) ? "bytearray()" : "[]")
+                    field.HasEmptyDefault ? (field.Type.IsBytes ? "bytearray()" : "[]")
                     : field.HasValueWhenAbsent ? DefaultLiteral(field)
                     : "None";
                 w.Line($"_bq_o.{field.Name} = {absent} if _bq_p == 0 else {readField}");
@@ -818,9 +814,8 @@ internal sealed class PythonModuleEmitter(
         return type.Kind switch
         {
             TypeKind.Scalar when ScalarInfo.IsFloat(type.Scalar) => $"{FloatEquality(type.Scalar)}({a}, {b})",
-            TypeKind.Vector when type.Element!.Kind == TypeKind.Scalar && type.Element.Scalar == ScalarKind.UInt8 =>
-                $"_bq.equal_bytes({a}, {b})",
-            TypeKind.Vector when type.Element.Kind == TypeKind.Scalar && ScalarInfo.IsFloat(type.Element.Scalar) =>
+            TypeKind.Vector when type.IsBytes => $"_bq.equal_bytes({a}, {b})",
+            TypeKind.Vector when type.Element!.Kind == TypeKind.Scalar && ScalarInfo.IsFloat(type.Element.Scalar) =>
                 $"_bq.equal_vectors({a}, {b}, {FloatEquality(type.Element.Scalar)})",
             TypeKind.Vector => $"_bq.equal_vectors({a}, {b}, _bq.equal_values)",
             TypeKind.Table when !type.TableHasValueEquality => $"{a} is {b}",
@@ -844,9 +839,8 @@ internal sealed class PythonModuleEmitter(
             },
             TypeKind.String => "str",
             TypeKind.Enum or TypeKind.Struct or TypeKind.Table or TypeKind.Union => TypeRef(type),
-            TypeKind.Vector when type.Element!.Kind == TypeKind.Scalar && type.Element.Scalar == ScalarKind.UInt8 =>
-                "bytearray",
-            TypeKind.Vector => type.Element.Kind == TypeKind.Union && type.Element.UnionAllowsNone
+            TypeKind.Vector when type.IsBytes => "bytearray",
+            TypeKind.Vector => type.Element!.Kind == TypeKind.Union && type.Element.UnionAllowsNone
                 ? $"list[{FieldType(type.Element)} | None]"
                 : $"list[{FieldType(type.Element)}]",
             _ => throw new InvalidOperationException($"Unexpected type {type.Kind}."),
@@ -895,9 +889,12 @@ internal sealed class PythonModuleEmitter(
     // Literals
 
     private string DefaultLiteral(TableFieldModel field) =>
-        field.Type.Kind == TypeKind.Enum
-            ? EnumMember(field.Type, field.Default)
-            : ScalarLiteral(field.Type.Scalar, field.Default);
+        field.Type.Kind switch
+        {
+            TypeKind.String => Literal(field.StringDefault!),
+            TypeKind.Enum => EnumMember(field.Type, field.Default),
+            _ => ScalarLiteral(field.Type.Scalar, field.Default),
+        };
 
     /// <summary>
     /// The enum member a default names, or the member equal to 0 without a default. A struct field's enum may have no
@@ -940,10 +937,7 @@ internal sealed class PythonModuleEmitter(
             : text + ".0";
     }
 
-    private static string Literal(string text) =>
-        "\""
-        + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)
-        + "\"";
+    private static string Literal(string text) => StringLiteral.Quote(text);
 
     private static void ClassHeader(
         SourceWriter w,

@@ -93,20 +93,20 @@ Acceptance criteria:
 
 - **The table type** `Name` is an interface with one mutable property per field, in declaration order. It describes the objects that `parse` and `create` return, so every field is present:
   - A scalar or enum field without `= null` is a required property: `hp: number`.
-  - A vector that defaults to empty (`= []`, SCH-010) is a required property too: `tags: string[]`.
+  - A vector that defaults to empty (`= []`, SCH-010), or a string with a default, is a required property too: `tags: string[]`.
   - A `required` field is a required property of a non-optional type: `name: string`.
   - Every other field (strings, tables, vectors, structs, unions and optional scalars) is optional with `| undefined`: `name?: string | undefined`.
 - **The input type** `NameInit` is what `write` accepts. It has the same properties, except that:
-  - scalar and enum fields, and vectors that default to empty, are optional, and a missing one is written as its default (SER-004);
+  - scalar and enum fields, vectors that default to empty and strings with defaults are optional, and a missing one is written as its default (SER-004);
   - table, struct and union fields refer to the input types of those declarations (`WeaponInit`), and vectors are `readonly` arrays of input types.
 
   `required` fields stay required. With `--require-scalars-without-default`, scalar and enum fields that have no default in the schema are required too.
 - A value of the table type is assignable to its input type, so a parsed object can be written back without conversion.
 - **The companion** `const Name` has:
-  - `create(init)`, which returns a new object with every field property present, in declaration order: the given value, otherwise the field's default (for scalars and enums, and a new empty array or `Uint8Array` for vectors that default to empty) or `undefined`. Its parameter is the table type with scalar and enum fields optional (unless required with `--require-scalars-without-default`), and every other non-required field optional. It is shallow: nested values must already be of their table, struct or union types, and are used as given, not copied. The parameter itself is optional when no property is required.
+  - `create(init)`, which returns a new object with every field property present, in declaration order: the given value, otherwise the field's default (for scalars, enums and strings with defaults, and a new empty array or `Uint8Array` for vectors that default to empty) or `undefined`. Its parameter is the table type with scalar and enum fields optional (unless required with `--require-scalars-without-default`), and every other non-required field optional. It is shallow: nested values must already be of their table, struct or union types, and are used as given, not copied. The parameter itself is optional when no property is required.
   - `write(value, options?)` and `parse(buffer, options?)` (TS-011).
   - `equals(a, b)`, only for a table declared with `bequadro_value_equality` (TS-010).
-- Objects returned by `parse` and `create` are plain objects: their prototype is `Object.prototype`, and every field is an own property, in declaration order, so all objects of one table share a shape. An absent field is `undefined`, or its default for scalars and enums. An absent vector that defaults to empty is a new empty array or `Uint8Array` in each object.
+- Objects returned by `parse` and `create` are plain objects: their prototype is `Object.prototype`, and every field is an own property, in declaration order, so all objects of one table share a shape. An absent field is `undefined`, or its default for scalars and enums. An absent vector that defaults to empty is a new empty array or `Uint8Array` in each object, and an absent string with a default is the default.
 - A run of `///` comments becomes a `/** ... */` comment on the interfaces and the companion, or on the property.
 
 Design decisions:
@@ -259,6 +259,7 @@ Acceptance criteria:
 - Properties the schema doesn't have are ignored when writing.
 - One object written as two different tables, which plain objects make possible, throws `FlatBufferWriteError`. Otherwise the second table would silently get the first one's offset.
 - `write` given `null` or `undefined` instead of a value, and `parse` given anything but a `Uint8Array`, throw `TypeError`, as C# throws `ArgumentNullException` (SER-001). A `Uint8Array` is accepted from any realm, such as another frame or a `vm` context, and of any subclass, such as Node's `Buffer`. Other typed arrays and `DataView`s are not.
+- A string with a default (SCH-010) isn't written when it equals the default, by `===`, nor when it is missing, `undefined` or `null`, which the input type means as its default (SER-004).
 - Strings are written as UTF-8, as .NET writes the same UTF-16 code units: a lone surrogate is written as U+FFFD (SER-005).
 - Strings are decoded as UTF-8 exactly as written: a leading U+FEFF is part of the string, not a byte order mark to strip, as in the other runtimes (SER-005, SER-008).
 - Values are little-endian on every platform.

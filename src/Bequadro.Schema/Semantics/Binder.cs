@@ -494,7 +494,7 @@ internal sealed class Binder
                     && type.Kind is TypeKind.Scalar or TypeKind.Enum
                     && field.Default is null
                 );
-            var (isOptionalScalar, defaultValue, hasEmptyDefault) = BindDefault(field, type, isRequired);
+            var bound = BindDefault(field, type, isRequired);
             fields.Add(
                 new TableFieldModel(
                     field.Name,
@@ -503,13 +503,14 @@ internal sealed class Binder
                     fieldSlot,
                     isRequired,
                     isRequiredMember,
-                    isOptionalScalar,
-                    defaultValue,
+                    bound.IsOptionalScalar,
+                    bound.Value,
                     field.Documentation
                 )
                 {
                     IsDeprecated = field.Attributes.Any(a => a.Name == DeprecatedAttribute),
-                    HasEmptyDefault = hasEmptyDefault,
+                    HasEmptyDefault = bound.HasEmptyDefault,
+                    StringDefault = bound.StringDefault,
                 }
             );
         }
@@ -601,11 +602,18 @@ internal sealed class Binder
         )?.FullName;
     }
 
-    private (bool IsOptionalScalar, ConstantModel? Value, bool HasEmptyDefault) BindDefault(
-        FieldSyntax field,
-        TypeModel type,
-        bool isRequired
-    )
+    /// <summary>
+    /// What a table field's default means: a scalar or enum constant, an optional scalar (<c>= null</c>), an empty vector
+    /// (<c>= []</c>) or a string.
+    /// </summary>
+    private readonly record struct BoundDefault(
+        bool IsOptionalScalar = false,
+        ConstantModel? Value = null,
+        bool HasEmptyDefault = false,
+        string? StringDefault = null
+    );
+
+    private BoundDefault BindDefault(FieldSyntax field, TypeModel type, bool isRequired)
     {
         var value = field.Default;
         var isScalarLike = type.Kind is TypeKind.Scalar or TypeKind.Enum;
@@ -621,26 +629,12 @@ internal sealed class Binder
                 Report(DiagnosticIds.EnumWithoutZero, field.NameSpan, field.Name, type.FullName!);
             }
 
-            return (false, null, false);
+            return default;
         }
 
-        if (type.Kind == TypeKind.Vector)
+        if (type.Kind is TypeKind.Vector or TypeKind.String)
         {
-            // flatc: "The only supported default for vectors is `[]`." (ParseField)
-            if (value.Kind != ValueKind.EmptyVector)
-            {
-                ReportInvalidDefault(field, value, "a vector's only default is []");
-                return (false, null, false);
-            }
-
-            // flatc accepts both, but a required field can't be absent, so its default could never apply
-            if (isRequired)
-            {
-                Report(DiagnosticIds.DefaultNotAllowed, value.Span, field.Name, "required fields cannot have defaults");
-                return (false, null, false);
-            }
-
-            return (false, null, true);
+            return BindReferenceDefault(field, value, type, isRequired);
         }
 
         if (!isScalarLike)
@@ -649,16 +643,16 @@ internal sealed class Binder
                 DiagnosticIds.DefaultNotAllowed,
                 value.Span,
                 field.Name,
-                "only scalar, enum and vector fields can have defaults"
+                "only scalar, enum, string and vector fields can have defaults"
             );
-            return (false, null, false);
+            return default;
         }
 
         if (value.Kind == ValueKind.EmptyVector)
         {
             // flatc: "Cannot assign token starting with '[' to value of <int> type." (ParseSingleValue)
             ReportInvalidDefault(field, value, "only a vector field can default to []");
-            return (false, null, false);
+            return default;
         }
 
         if (value is { Kind: ValueKind.Identifier, Text: "null" })
@@ -675,19 +669,60 @@ internal sealed class Binder
                     value,
                     $"'null' is a value of enum '{type.FullName}', so it can't make the field optional"
                 );
-                return (false, null, false);
+                return default;
             }
 
-            return (true, null, false);
+            return new BoundDefault(IsOptionalScalar: true);
         }
 
-        return (
-            false,
-            type.Kind == TypeKind.Enum
+        return new BoundDefault(
+            Value: type.Kind == TypeKind.Enum
                 ? BindEnumDefault(field, value, type)
-                : BindScalarDefault(field, value, type.Scalar),
-            false
+                : BindScalarDefault(field, value, type.Scalar)
         );
+    }
+
+    /// <summary>
+    /// Binds the default of a vector, which can only be <c>[]</c>, or of a string, which can be any string literal but
+    /// two (<c>ParseField</c>, <c>ParseSingleValue</c>). A required field can't have a default, whatever its value.
+    /// </summary>
+    private BoundDefault BindReferenceDefault(FieldSyntax field, ValueSyntax value, TypeModel type, bool isRequired)
+    {
+        // flatc accepts both, but a required field can't be absent, so its default could never apply
+        if (isRequired)
+        {
+            Report(DiagnosticIds.DefaultNotAllowed, value.Span, field.Name, "required fields cannot have defaults");
+            return default;
+        }
+
+        if (type.Kind == TypeKind.Vector)
+        {
+            if (value.Kind == ValueKind.EmptyVector)
+            {
+                return new BoundDefault(HasEmptyDefault: true);
+            }
+
+            // flatc: "The only supported default for vectors is `[]`." (ParseField)
+            ReportInvalidDefault(field, value, "a vector's only default is []");
+            return default;
+        }
+
+        if (value.Kind != ValueKind.String)
+        {
+            ReportInvalidDefault(field, value, "expected a string");
+            return default;
+        }
+
+        // flatc stores defaults as text, and its code generators take "0", the text of no default, and "null" as no
+        // default for a string (IsDefault in idl_gen_ts.cpp), so they would mean the string to Bequadro and nothing to
+        // flatc's generated code
+        if (value.Text is "0" or "null")
+        {
+            ReportInvalidDefault(field, value, $"flatc reads \"{value.Text}\" as no default for a string");
+            return default;
+        }
+
+        return new BoundDefault(StringDefault: value.Text);
     }
 
     private ConstantModel? BindScalarDefault(FieldSyntax field, ValueSyntax value, ScalarKind scalar)

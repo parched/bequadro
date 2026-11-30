@@ -78,17 +78,26 @@ public class CrossLanguageFixtureTests
             shareStrings: false
         );
 
-        // SCH-010: vectors that default to empty, absent, present but empty, and with elements. Empty ones aren't written
-        Add("empty-vector-defaults-absent", new Defaults.Defaulted());
+        // SCH-010: vectors that default to empty and strings with defaults: absent, present and equal to the defaults,
+        // which aren't written, and different
+        Add("defaults-absent", new Defaults.Defaulted());
         var emptyVectors = Defaults.Plain.Serializer.WriteToArray(EmptyVectorDefaultTests.AllEmpty());
         AddBuffers(
-            "empty-vector-defaults-empty",
+            "defaults-empty-vectors",
             typeof(Defaults.Defaulted),
             emptyVectors,
             Rewrite<Defaults.Defaulted>(emptyVectors, shareStrings: false),
             shareStrings: false
         );
-        Add("empty-vector-defaults-full", EmptyVectorDefaultTests.Full());
+        var equalStrings = Defaults.Plain.Serializer.WriteToArray(StringDefaultTests.EqualToDefaults());
+        AddBuffers(
+            "defaults-equal-strings",
+            typeof(Defaults.Defaulted),
+            equalStrings,
+            Rewrite<Defaults.Defaulted>(equalStrings, shareStrings: false),
+            shareStrings: false
+        );
+        Add("defaults-full", EmptyVectorDefaultTests.Full());
 
         File.WriteAllText(Path.Combine(Directory, "manifest.json"), JsonSerializer.Serialize(manifest, JsonOptions));
 

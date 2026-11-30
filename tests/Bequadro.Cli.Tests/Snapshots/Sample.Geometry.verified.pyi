@@ -79,6 +79,7 @@ class Drawing(_bq.Table):
     tags: list[str] = _bq.field(default_factory=lambda: [])
     blob: bytearray = _bq.field(default_factory=bytearray)
     parts: list[Shape | None] = _bq.field(default_factory=lambda: [])
+    subtitle: str = "Untitled \"draft\"\t\u2028\u202e"
 
 
 @_bq.final
@@ -96,6 +97,7 @@ class Measure(_bq.Table):
     weights: list[float] | None = None
     measures: list[Measure] | None = None
     steps: list[int] = _bq.field(default_factory=lambda: [])
+    unit: str = ""
 
     def __eq__(_bq_self, _bq_other: object) -> bool: ...
     __hash__ = None  # type: ignore[assignment]

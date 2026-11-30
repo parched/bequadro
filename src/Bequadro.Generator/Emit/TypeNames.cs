@@ -1,4 +1,5 @@
 using Bequadro.Generator.Common;
+using Bequadro.Schema.Common;
 using Bequadro.Schema.Semantics;
 
 namespace Bequadro.Generator.Emit;
@@ -41,5 +42,5 @@ internal static class TypeNames
     /// <summary>
     /// A C# string literal for the given text.
     /// </summary>
-    public static string Literal(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    public static string Literal(string text) => StringLiteral.Quote(text);
 }

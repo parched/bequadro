@@ -75,6 +75,7 @@ public class SnapshotTests
             visible: bool = true;
             tags: [string] = [];
             parts: [Shape] = [];
+            subtitle: string = "Untitled \"draft\"\t\u2028\u202e";
         }
 
         /// Value equality.
@@ -89,6 +90,7 @@ public class SnapshotTests
             strict: Strict;
             weights: [float];
             steps: [int] = [];
+            unit: string = "";
         }
         """;
 

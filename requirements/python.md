@@ -89,6 +89,7 @@ Acceptance criteria:
 - Defaults:
   - Scalar and enum fields default to their schema default, or to zero (`0`, `0.0`, `False`, the enum's 0 value) when there is none. An optional scalar (`= null`) is `int | None` (or `float | None`, `bool | None`, the enum or `None`) and defaults to `None`.
   - A vector that defaults to empty (`= []`, SCH-010) defaults to a new empty list, or `bytearray` for `[ubyte]`, through `field(default_factory=lambda: [])` or `field(default_factory=bytearray)`, and its annotation doesn't include `| None`.
+  - A string with a default (SCH-010) defaults to it, and its annotation is `str`. It isn't written when it equals the default, and `None` raises `FlatBufferWriteError`, as for any value of the wrong type (PY-011).
   - A field that isn't `required` defaults to `None`, and its annotation includes `| None`.
   - A `required` field has no default, so construction must give it.
   - A field without a default named `mro` is declared `= field()`, so that it has none: a dataclass takes a class attribute named like a field as its default, and every class has `type`'s `mro` method.
@@ -238,7 +239,7 @@ Acceptance criteria:
   - an integer or enum value out of the field's range, however large, and an `int` too large to convert to `float` for a float field;
   - an object that isn't an instance of the table class a field or vector expects, including a subclass of it.
 
-  No other exception type comes out of `write` for a bad value.
+  No other exception type comes out of `write` for a bad value. The one exception to the checks is a string field's value that compares equal (`==`) to its default (SCH-010), such as a `collections.UserString`, which is left out unchecked.
 - A `float` field is written as the nearest 32-bit float, and values beyond its range become infinite, as in C#.
 - A string is written as .NET writes the UTF-16 string with the same code units, instead of raising `UnicodeEncodeError` for surrogates: a high surrogate followed by a low one is written as the character they encode together (`chr(0xD83D) + chr(0xDE00)` as `F0 9F 98 80`, as for `"\U0001F600"`), and any other surrogate as U+FFFD. Strings without surrogates pay nothing for this.
 - NaN bits:
@@ -253,6 +254,7 @@ Design decisions:
 - The recursion limit is raised rather than restored afterwards, because another thread may be inside `write` or `parse` at the same time, and restoring could lower the limit under it. Python 3.12 and later don't use the C stack for calls between Python functions, so a higher limit doesn't risk a crash. Counting the caller's frames costs one step per frame, which is small next to a write.
 - A vector element's path is only formatted for an error, and a scalar vector whose elements are all of types that `struct` converts exactly as the checks above do is packed in one call, which checks the ranges in C. The checks and messages are the same either way.
 - Surrogates are handled by an encoding error handler, so the common case is a single `str.encode`. A string with surrogates can only come from Python code, never from parsing, so the handler follows .NET instead of rejecting it.
+- A string is compared with its field's default by `==`, so by Python code points: one that spells a character of the default as a surrogate pair is written, where C# and TypeScript, which compare UTF-16 code units, leave it out (SER-005). Comparing code units would cost on every write for strings only Python code can make, and the buffer still reads back as the same string. A value that isn't a `str` but compares equal to the default is left out unchecked for the same reason: checking its type would cost on every write, and type checkers already reject it.
 - NaN bits are documented rather than normalized: normalizing would cost a check on every float, and change bits that parse-then-write otherwise keeps, while a signalling NaN in a 32-bit field is rare and its quiet bit is the only difference.
 
 ## PY-012 Type Stubs

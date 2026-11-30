@@ -82,6 +82,37 @@ public class BinderTests
             );
     }
 
+    /// <summary>
+    /// SCH-010: a string default is the literal's text, with its escapes decoded, and makes the field have a value when
+    /// absent.
+    /// </summary>
+    [Fact]
+    public void Bind_StringDefault_IsTheDecodedText()
+    {
+        var (bind, diagnostics) = GeneratorHarness.Bind(
+            """
+            table T {
+              title: string = "untitled";
+              blank: string = "";
+              escaped: string = "a\"\né";
+              plain: string;
+            }
+            """
+        );
+
+        diagnostics.Should().BeEmpty();
+        var table = bind.Declarations.OfType<TableModel>().Single();
+        table
+            .Fields.Select(f => (f.Name, f.StringDefault, f.HasValueWhenAbsent))
+            .Should()
+            .Equal(
+                ("Title", "untitled", true),
+                ("Blank", "", true),
+                ("Escaped", "a\"\né", true),
+                ("Plain", (string?)null, false)
+            );
+    }
+
     [Fact]
     public void Bind_InnerNamespaceDeclaration_ShadowsOuter()
     {
