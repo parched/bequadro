@@ -94,7 +94,7 @@ def _bytes_view(view: memoryview) -> memoryview:
 
 @final
 class TableCodec:
-    __slots__ = ("cls", "fill", "name", "write")
+    __slots__ = ("cls", "fill", "name", "value_equality", "write")
 
     def __init__(
         self,
@@ -102,11 +102,16 @@ class TableCodec:
         cls: type[Any],
         write: Callable[[Writer, Any], int],
         fill: Callable[[Reader, int, Any], None],
+        *,
+        value_equality: bool = False,
     ) -> None:
         self.name: Final = name
         self.cls: Final = cls
         self.write: Final = write
         self.fill: Final = fill
+        # Tables with value equality aren't shared: each reference is written separately, and each uoffset parses as
+        # a new object
+        self.value_equality: Final = value_equality
 
 
 @final
@@ -190,6 +195,11 @@ _MAX_DEPTH: Final = 64
 _MAX_SIZE: Final = 2147483591
 
 _IN_PROGRESS: Final = -1
+
+# Added to the message for nesting too deep at a table with value equality, which may be a cycle
+_CYCLE_HINT: Final = (
+    " Tables with value equality are written for every reference, so a reference cycle of them also nests this deep."
+)
 
 # A vtable's layout for each number of slots it holds, made as tables need them
 _VTABLE_STRUCTS: Final[dict[int, struct.Struct]] = {}
@@ -448,10 +458,20 @@ class Writer:
         return bytes(self._buffer[self._head :])
 
     def write_table(self, codec: TableCodec, value: object, owner: str = "", name: str = "") -> int:
-        """Writes a table once per object; later calls with the same object return the same offset. owner and
-        name are the table and field that hold it, for the error message, if a caller hasn't checked its type."""
+        """Writes a table once per object; later calls with the same object return the same offset. A table with value
+        equality is written again for every call. owner and name are the table and field that hold it, for the error
+        message, if a caller hasn't checked its type."""
         if type(value) is not codec.cls:
             raise FlatBufferWriteError(f"Expected a {codec.cls.__name__} for {_where(owner, name)}, got {_describe(value)}.")
+
+        if codec.value_equality:
+            # Not in the identity map, so only the nesting limit stops a cycle of such tables
+            self._depth += 1
+            if self._depth > _MAX_DEPTH:
+                raise self._too_deep(codec, _CYCLE_HINT)
+            written: int = codec.write(self, value)
+            self._depth -= 1
+            return written
 
         key = id(value)
         offset = self._tables.get(key)
@@ -466,15 +486,18 @@ class Writer:
         self._kept.append(value)
         self._depth += 1
         if self._depth > _MAX_DEPTH:
-            raise FlatBufferWriteError(
-                f"Cannot serialize tables nested more than {_MAX_DEPTH} levels deep, because the buffer couldn't be "
-                f"parsed: an instance of '{codec.name}' is at level {self._depth}."
-            )
+            raise self._too_deep(codec, "")
 
         offset = codec.write(self, value)
         self._tables[key] = offset
         self._depth -= 1
         return offset
+
+    def _too_deep(self, codec: TableCodec, hint: str) -> FlatBufferWriteError:
+        return FlatBufferWriteError(
+            f"Cannot serialize tables nested more than {_MAX_DEPTH} levels deep, because the buffer couldn't be "
+            f"parsed: an instance of '{codec.name}' is at level {self._depth}.{hint}"
+        )
 
     def write_struct(self, codec: StructCodec, value: object, owner: str, name: str) -> int:
         """Writes a struct out of line, as union members are."""
@@ -724,9 +747,10 @@ def _null_element(owner: str, name: str, element_type: str) -> FlatBufferWriteEr
 
 @final
 class Reader:
-    """Reads a buffer with bounds checking, creating one object per table position."""
+    """Reads a buffer with bounds checking, creating one object per table position, or per uoffset for a table with
+    value equality."""
 
-    __slots__ = ("_data", "_depth", "_length", "_strings", "_tables")
+    __slots__ = ("_data", "_depth", "_length", "_strings", "_tables", "_value_table_budget")
 
     def __init__(self, data: memoryview, share_strings: bool) -> None:
         self._data = data
@@ -734,6 +758,10 @@ class Reader:
         self._tables: dict[int, tuple[TableCodec, object]] = {}
         self._strings: dict[int, str] | None = {} if share_strings else None
         self._depth = 0
+        # How many more tables with value equality the parse may create. It bounds the number of tables a buffer whose
+        # uoffsets point at one such table many times parses into, as the identity map does for other tables. What
+        # each one holds, such as a vector, is still read for each, as it is for a vector that many tables refer to.
+        self._value_table_budget = self._length // 4
 
     def field(self, table: int, slot: int) -> int:
         """The position of a table's field, or 0 if the field is absent. table is a position read_table has checked, as
@@ -780,7 +808,8 @@ class Reader:
         return str(self._data[start : start + length], "utf-8", "replace")
 
     def read_table(self, codec: TableCodec, uoffset_position: int) -> Any:
-        """Reads a table, returning the object already read from that position if there is one."""
+        """Reads a table, returning the object already read from that position if there is one. A table with value
+        equality is read into a new object every time."""
         # _follow and _checked(position, 4) inlined
         length = self._length
         if uoffset_position < 0 or uoffset_position > length - 4:
@@ -790,21 +819,33 @@ class Reader:
             raise _out_of_bounds(position, 0)
         if position > length - 4:
             raise _out_of_bounds(position, 4)
-        existing = self._tables.get(position)
-        if existing is not None:
-            if existing[0] is not codec:
+        # A table with value equality is handled here rather than in a method of its own, which would add a frame
+        # per level of nesting
+        value_equality = codec.value_equality
+        if value_equality:
+            self._value_table_budget -= 1
+            if self._value_table_budget < 0:
                 raise FlatBufferDataError(
-                    f"The buffer is malformed: the table at {position} is read as both '{existing[0].name}' "
-                    f"and '{codec.name}'."
+                    "The buffer refers to tables with value equality more than once per 4 bytes of buffer, so it "
+                    "would parse into too many tables."
                 )
-            return existing[1]
+        else:
+            existing = self._tables.get(position)
+            if existing is not None:
+                if existing[0] is not codec:
+                    raise FlatBufferDataError(
+                        f"The buffer is malformed: the table at {position} is read as both '{existing[0].name}' "
+                        f"and '{codec.name}'."
+                    )
+                return existing[1]
 
         self._depth += 1
         if self._depth > _MAX_DEPTH:
             raise FlatBufferDataError(f"The buffer exceeds the maximum table nesting depth of {_MAX_DEPTH}.")
 
         value: object = object.__new__(codec.cls)
-        self._tables[position] = (codec, value)
+        if not value_equality:
+            self._tables[position] = (codec, value)
         codec.fill(self, position, value)
         self._depth -= 1
         return value

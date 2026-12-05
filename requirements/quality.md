@@ -10,7 +10,7 @@ Acceptance criteria:
 - **Generated code compiles**: schemas covering every supported feature compile without warnings, with nullable enabled and all warnings treated as errors. They compile with and without each build property (CON-006). This includes consumer partial declarations that add constructors, interfaces and members, and C# keywords used as schema identifiers.
 - **Round trip**: for every supported field type, writing then parsing gives an equivalent graph. Property-based tests ([FsCheck](https://fscheck.github.io/FsCheck/)) check this over generated scalars, strings, vectors and graphs.
 - **Interoperability**: buffers written by Bequadro are read correctly by the official `Google.FlatBuffers` C# runtime, and buffers built with `Google.FlatBuffers.FlatBufferBuilder` are read correctly by Bequadro. This covers scalars, defaults, optional scalars, strings, structs, nested tables, all vector kinds, unions and union vectors.
-- **Identity**: tests for SER-003 and SER-011, including sharing within vectors, within unions and as the root, and cycles on write.
+- **Identity**: tests for SER-003 and SER-011, including sharing within vectors, within unions and as the root, cycles on write, and tables with value equality, which aren't shared, with the limit on how many a parse creates.
 - **Malformed input**: random truncation and corruption of valid buffers only ever produce `InvalidDataException` or a successful parse (SER-009).
 - **Incrementality**: the INC-001 acceptance tests.
 - **CLI, TypeScript and Python**: QUA-003.

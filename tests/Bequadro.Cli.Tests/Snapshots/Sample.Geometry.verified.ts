@@ -403,6 +403,7 @@ export const $c_Box: $bq.StructCodec<Box, BoxInit> = {
 
 export const $c_Label: $bq.TableCodec<Label, LabelInit> = {
   name: "Sample.Geometry.Label",
+  valueEquality: false,
   write($writer: $bq.Writer, $value: LabelInit): number {
     const $o0 = $writer.writeString($value.text, "Sample.Geometry.Label", "text");
     $writer.startTable(1);
@@ -467,6 +468,7 @@ export const $c_Strict: $bq.UnionCodec<Strict, StrictInit> = {
 
 export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
   name: "Sample.Geometry.Drawing",
+  valueEquality: false,
   write($writer: $bq.Writer, $value: DrawingInit): number {
     const $o0 = $writer.writeString($bq.required($value.title, "Sample.Geometry.Drawing", "title"), "Sample.Geometry.Drawing", "title");
     const $o8 = $writer.writeTable($c_Label, $value.label);
@@ -606,6 +608,7 @@ export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
 
 export const $c_Measure: $bq.TableCodec<Measure, MeasureInit> = {
   name: "Sample.Geometry.Measure",
+  valueEquality: true,
   write($writer: $bq.Writer, $value: MeasureInit): number {
     const $o0 = $writer.writeString($bq.required($value.name, "Sample.Geometry.Measure", "name"), "Sample.Geometry.Measure", "name");
     const $o4 = $writer.writeTable($c_Label, $value.label);
@@ -674,6 +677,7 @@ export const $c_Measure: $bq.TableCodec<Measure, MeasureInit> = {
 
 export const $c_Empty: $bq.TableCodec<Empty, EmptyInit> = {
   name: "Sample.Geometry.Empty",
+  valueEquality: false,
   write($writer: $bq.Writer): number {
     $writer.startTable(0);
     return $writer.endTable("Sample.Geometry.Empty");

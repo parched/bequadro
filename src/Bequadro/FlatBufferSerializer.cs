@@ -20,7 +20,8 @@ public sealed class FlatBufferSerializer<T>
 
     /// <summary>
     /// Parses a buffer into a new, fully materialized and mutable object graph.
-    /// Each table in the buffer becomes exactly one instance, so shared references are preserved.
+    /// Each table in the buffer becomes exactly one instance, so shared references are preserved. Tables with value
+    /// equality are the exception: each reference to one becomes a new instance.
     /// </summary>
     /// <param name="buffer">The buffer to parse.</param>
     /// <param name="shareStrings">
@@ -57,7 +58,8 @@ public sealed class FlatBufferSerializer<T>
 
     /// <summary>
     /// Serializes <paramref name="value"/> to a new array of exactly the buffer's length.
-    /// Each table instance is written once, however many times it is referenced.
+    /// Each table instance is written once, however many times it is referenced, except tables with value equality,
+    /// which are written for each reference.
     /// </summary>
     /// <param name="value">The root table.</param>
     /// <param name="shareStrings">

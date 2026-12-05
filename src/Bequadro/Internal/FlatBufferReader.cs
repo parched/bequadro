@@ -7,7 +7,8 @@ using System.Text;
 namespace Bequadro.Internal;
 
 /// <summary>
-/// Reads a FlatBuffer with bounds checking, materializing tables once per buffer position.
+/// Reads a FlatBuffer with bounds checking, materializing tables once per buffer position, except tables with value
+/// equality, which are materialized once per uoffset.
 /// Every malformed access throws <see cref="InvalidDataException"/>.
 /// Used by generated code; not intended for direct use.
 /// </summary>
@@ -24,6 +25,11 @@ public ref struct FlatBufferReader
     private readonly StringLookup? _strings;
     private int _depth;
 
+    // How many more tables with value equality the parse may create. It bounds the number of tables a buffer whose
+    // uoffsets point at one such table many times parses into, as the identity map does for other tables. What each
+    // one holds, such as a vector, is still read for each, as SER-009 accepts for vectors
+    private int _valueTableBudget;
+
     /// <summary>
     /// Creates a reader. With <paramref name="shareStrings"/>, each string position is decoded once.
     /// </summary>
@@ -34,6 +40,7 @@ public ref struct FlatBufferReader
         _strings = shareStrings ? lookups.Strings : null;
         _strings?.Start(buffer.Length);
         _depth = 0;
+        _valueTableBudget = buffer.Length / 4;
     }
 
     internal T ReadRoot<T>()
@@ -112,13 +119,18 @@ public ref struct FlatBufferReader
     }
 
     /// <summary>
-    /// Reads a table, returning the existing instance if the table at that position was already read.
+    /// Reads a table, returning the existing instance if the table at that position was already read. A table with
+    /// value equality is read into a new instance every time.
     /// </summary>
     public T ReadTable<T>(int uoffsetPosition)
         where T : class, IFlatBufferTable<T>
     {
         var tablePosition = FollowUOffset(uoffsetPosition);
         CheckBounds(tablePosition, 4);
+        if (T.HasValueEquality)
+        {
+            return ReadValueTable<T>(tablePosition);
+        }
 
         // One lookup for both finding and adding. The entry is set before reading the table's fields, which may add
         // entries and so move it
@@ -138,6 +150,27 @@ public ref struct FlatBufferReader
             ThrowHelper.InvalidData($"The buffer exceeds the maximum table nesting depth of {MaxDepth}.");
         }
 
+        T.Read(ref this, tablePosition, value);
+        _depth--;
+        return value;
+    }
+
+    private T ReadValueTable<T>(int tablePosition)
+        where T : class, IFlatBufferTable<T>
+    {
+        if (--_valueTableBudget < 0)
+        {
+            ThrowHelper.InvalidData(
+                "The buffer refers to tables with value equality more than once per 4 bytes of buffer, so it would parse into too many tables."
+            );
+        }
+
+        if (++_depth > MaxDepth)
+        {
+            ThrowHelper.InvalidData($"The buffer exceeds the maximum table nesting depth of {MaxDepth}.");
+        }
+
+        var value = T.CreateForRead();
         T.Read(ref this, tablePosition, value);
         _depth--;
         return value;

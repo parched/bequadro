@@ -102,6 +102,27 @@ public class ParseErrorTests
             .WithMessage("*read both as 'Bequadro.Tests.Kitchen.Line' and as another table*");
     }
 
+    [Fact]
+    public void Parse_TablePositionReadAsValueEqualityTableAndAnother_ReadsBoth()
+    {
+        // Measure's unit and source both refer to one table, whose first field is Unit's symbol and Source's name.
+        // Unit has value equality, so it isn't in the identity map, and only tables in it are checked
+        var builder = new FlatBufferBuilder(64);
+        var text = builder.CreateString("m");
+        builder.StartTable(1);
+        builder.AddOffset(0, text.Value, 0);
+        var table = builder.EndTable();
+        builder.StartTable(7);
+        builder.AddOffset(5, table, 0);
+        builder.AddOffset(6, table, 0);
+        builder.Finish(builder.EndTable());
+
+        var parsed = Equality.Measure.Serializer.Parse(builder.SizedByteArray());
+
+        parsed.Unit!.Symbol.Should().Be("m");
+        parsed.Source!.Name.Should().Be("m");
+    }
+
     private static VectorOffset OneOffsetVector(FlatBufferBuilder builder, int offset)
     {
         builder.StartVector(4, 1, 4);

@@ -312,6 +312,8 @@ internal sealed class TypeScriptModuleEmitter
         var name = model.Name;
         w.Open($"export const {CodecName(name)}: $bq.TableCodec<{name}, {model.DerivedName}> = {{");
         w.Line($"name: {Literal(model.SchemaFullName)},");
+        // Every codec has the property, so all of them share a shape and the runtime reads it from one place
+        w.Line($"valueEquality: {(model.HasValueEquality ? "true" : "false")},");
         EmitTableWrite(w, model);
         w.Open($"empty(): {name} {{");
         w.Open($"return $bq.cast<{name}>({{");

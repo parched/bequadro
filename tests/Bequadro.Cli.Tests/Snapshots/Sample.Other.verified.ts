@@ -32,6 +32,7 @@ export const UsesGeometry = {
 
 export const $c_UsesGeometry: $bq.TableCodec<UsesGeometry, UsesGeometryInit> = {
   name: "Sample.Other.UsesGeometry",
+  valueEquality: false,
   write($writer: $bq.Writer, $value: UsesGeometryInit): number {
     const $o0 = $writer.writeTable($n0.$c_Drawing, $value.drawing);
     $writer.startTable(2);

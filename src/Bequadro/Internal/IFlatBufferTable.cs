@@ -15,6 +15,12 @@ public interface IFlatBufferTable<T>
     static abstract string SchemaName { get; }
 
     /// <summary>
+    /// Whether the table has <c>bequadro_value_equality</c>. Such tables aren't shared: each reference is written
+    /// separately, and each uoffset parses as a new instance.
+    /// </summary>
+    static virtual bool HasValueEquality => false;
+
+    /// <summary>
     /// Writes the table (after its children) and returns its offset from the end of the buffer.
     /// </summary>
     static abstract int Write(FlatBufferWriter writer, T value);

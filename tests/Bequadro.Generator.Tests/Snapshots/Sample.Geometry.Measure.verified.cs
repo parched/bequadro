@@ -80,6 +80,8 @@ public sealed partial class Measure : global::Bequadro.Internal.IFlatBufferTable
 
     static string global::Bequadro.Internal.IFlatBufferTable<global::Sample.Geometry.Measure>.SchemaName => "Sample.Geometry.Measure";
 
+    static bool global::Bequadro.Internal.IFlatBufferTable<global::Sample.Geometry.Measure>.HasValueEquality => true;
+
     static int global::Bequadro.Internal.IFlatBufferTable<global::Sample.Geometry.Measure>.Write(global::Bequadro.Internal.FlatBufferWriter writer, global::Sample.Geometry.Measure value)
     {
         string value0 = value.Name ?? throw new global::System.InvalidOperationException("Required field 'name' of table 'Sample.Geometry.Measure' is null.");

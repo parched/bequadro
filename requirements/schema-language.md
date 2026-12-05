@@ -100,7 +100,7 @@ Acceptance criteria:
 - A field with the `deprecated` attribute keeps its slots, two for a union, so the fields after it keep theirs, but no target generates it. Writing never writes it, and parsing ignores it in a buffer written before it was deprecated, as it does a field from a newer schema. It is checked like any other field: its type must resolve, its name must be unique and not clash, and its default must be valid. With `required` as well, it is still not generated, so it is never required.
 - A deprecated field takes part in naming in every target (NAM-002) as if it were generated, so deprecating a field never renames another one.
 - A table may have no fields.
-- `bequadro_value_equality` on the table declaration gives the generated table value equality instead of reference equality (API-005, TS-010, PY-010). It doesn't change the wire format.
+- `bequadro_value_equality` on the table declaration gives the generated table value equality instead of reference equality (API-005, TS-010, PY-010), and stops the table being shared when writing and parsing (SER-003, SER-011). It doesn't change the wire format, but it changes how the table's references are written and parsed: a graph that shares an instance of the table is written with a copy for each reference, and a buffer that refers to one position of the table more than once parses into a copy for each, which can exceed the limits of SER-009.
 
 Design decisions:
 

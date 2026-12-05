@@ -46,6 +46,13 @@ internal static class TableEmitter
 
         writer.Line($"static string {tableInterface}.SchemaName => {TypeNames.Literal(model.SchemaFullName)};");
         writer.Line();
+        if (model.HasValueEquality)
+        {
+            // SER-003, SER-011: tables with value equality aren't shared
+            writer.Line($"static bool {tableInterface}.HasValueEquality => true;");
+            writer.Line();
+        }
+
         EmitWrite(writer, model, tableInterface, fullType);
         writer.Line();
         writer.Line(

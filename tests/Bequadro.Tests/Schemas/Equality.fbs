@@ -47,3 +47,17 @@ table Source
 }
 
 table Blank (bequadro_value_equality) {}
+
+/// A table with value equality that refers to itself, so that one can be referred to many times and nested (SER-003, SER-011).
+table Link (bequadro_value_equality)
+{
+    next: Link;
+    links: [Link];
+    anchor: Anchor;
+}
+
+/// A table with reference equality that refers to a Link, for cycles through both kinds of table.
+table Anchor
+{
+    link: Link;
+}

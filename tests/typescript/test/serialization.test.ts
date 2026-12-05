@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FlatBufferDataError, FlatBufferWriteError, type StructCodec, Uint8, Writer } from "../generated/bequadro.ts";
 import * as Common from "../generated/Bequadro_/Tests/Common.ts";
+import * as Equality from "../generated/Bequadro_/Tests/Equality.ts";
 import * as Kitchen from "../generated/Bequadro_/Tests/Kitchen.ts";
 import * as Limits from "../generated/Bequadro_/Tests/Limits.ts";
 import * as Shapes from "../generated/Bequadro_/Tests/Shapes.ts";
@@ -160,6 +161,98 @@ test("a table position read as two tables throws", () => {
   writer.addOffset(0, nodes);
   writer.addOffset(1, lines);
   throwsData(() => Kitchen.Graph.parse(writer.finish(writer.endTable("test"))), /read as both 'Bequadro.Tests.Kitchen.Node' and 'Bequadro.Tests.Kitchen.Line'/);
+});
+
+test("a table position read as a table with value equality and as another table reads as both", () => {
+  // Measure's unit and source both refer to one table, whose first field is Unit's symbol and Source's name. Unit has
+  // value equality, so it isn't in the identity map, and only tables in it are checked
+  const writer = new Writer(false);
+  const text = writer.writeString("m", "test", "text");
+  writer.startTable(1);
+  writer.addOffset(0, text);
+  const table = writer.endTable("test");
+  writer.startTable(7);
+  writer.addOffset(5, table);
+  writer.addOffset(6, table);
+  const parsed = Equality.Measure.parse(writer.finish(writer.endTable("test")));
+  assert.equal(parsed.unit?.symbol, "m");
+  assert.equal(parsed.source?.name, "m");
+});
+
+test("a table with value equality referenced twice parses as separate objects", () => {
+  // The root's next and both of its links point at one table
+  const writer = new Writer(false);
+  writer.startTable(0);
+  const leaf = writer.endTable("test");
+  const links = writer.writeOffsetVector([leaf, leaf]);
+  writer.startTable(2);
+  writer.addOffset(0, leaf);
+  writer.addOffset(1, links);
+  const parsed = Equality.Link.parse(writer.finish(writer.endTable("test")));
+
+  const all = [parsed.next, ...(parsed.links ?? [])];
+  assert.equal(all.length, 3);
+  for (const link of all) {
+    assert.ok(link !== undefined && Equality.Link.equals(link, Equality.Link.create({})));
+  }
+
+  assert.equal(new Set(all).size, 3);
+});
+
+test("every uoffset referring to one table with value equality parses, within the limit", () => {
+  // 1,000 uoffsets to one table, which parse into 1,001 tables from a buffer of about 4,030 bytes: close to the limit
+  // of one per 4 bytes, which only uoffsets read more than once can exceed
+  const writer = new Writer(false);
+  writer.startTable(0);
+  const leaf = writer.endTable("test");
+  const links = writer.writeOffsetVector(new Array<number>(1000).fill(leaf));
+  writer.startTable(2);
+  writer.addOffset(1, links);
+  assert.equal(Equality.Link.parse(writer.finish(writer.endTable("test"))).links?.length, 1000);
+});
+
+test("a table with value equality read again near the nesting limit counts again", () => {
+  // The root's links point at one table directly and through a chain, which reaches it at level 64, where it is read
+  // again, so its table is at level 65
+  const writer = new Writer(false);
+  writer.startTable(0);
+  const leaf = writer.endTable("test");
+  writer.startTable(1);
+  writer.addOffset(0, leaf);
+  const shared = writer.endTable("test");
+  let chain = shared;
+  for (let i = 0; i < 62; i++) {
+    writer.startTable(1);
+    writer.addOffset(0, chain);
+    chain = writer.endTable("test");
+  }
+
+  const links = writer.writeOffsetVector([shared, chain]);
+  writer.startTable(2);
+  writer.addOffset(1, links);
+  throwsData(
+    () => Equality.Link.parse(writer.finish(writer.endTable("test"))),
+    /^The buffer exceeds the maximum table nesting depth of 64\.$/,
+  );
+});
+
+test("tables with value equality referred to exponentially throw when parsing", () => {
+  // Each level refers to the level below three times, so the 30 levels would parse into 3^29 tables
+  const writer = new Writer(false);
+  writer.startTable(0);
+  let current = writer.endTable("test");
+  for (let i = 1; i < 30; i++) {
+    const links = writer.writeOffsetVector([current, current]);
+    writer.startTable(2);
+    writer.addOffset(0, current);
+    writer.addOffset(1, links);
+    current = writer.endTable("test");
+  }
+
+  throwsData(
+    () => Equality.Link.parse(writer.finish(current)),
+    /^The buffer refers to tables with value equality more than once per 4 bytes of buffer, so it would parse into too many tables\.$/,
+  );
 });
 
 test("vtables whose hashes collide are compared by their bytes, and the first identical vtable is shared", () => {

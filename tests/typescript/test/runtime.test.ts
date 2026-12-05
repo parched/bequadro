@@ -129,10 +129,72 @@ test("nesting deeper than 64 levels throws when writing", () => {
 });
 
 test("one object written as two different tables throws", () => {
-  const both = { name: "n", symbol: "s" };
+  const both = { name: "n", start: {}, end: {} };
   assert.throws(
-    () => Equality.Measure.write({ unit: both, source: both }),
-    /^FlatBufferWriteError: Cannot serialize one object as two tables: it is written as both 'Bequadro\.Tests\.Equality\.Unit' and 'Bequadro\.Tests\.Equality\.Source'\.$/,
+    () => Kitchen.Graph.write({ nodes: [both], lines: [both] }),
+    /^FlatBufferWriteError: Cannot serialize one object as two tables: it is written as both 'Bequadro\.Tests\.Kitchen\.Node' and 'Bequadro\.Tests\.Kitchen\.Line'\.$/,
+  );
+});
+
+test("one object written as a table with value equality and as another table is written as both", () => {
+  // Unit isn't in the identity map, so the object can't get Source's offset
+  const both = { name: "n", symbol: "s" };
+  const parsed = Equality.Measure.parse(Equality.Measure.write({ unit: both, source: both }));
+  assert.equal(parsed.unit?.symbol, "s");
+  assert.equal(parsed.source?.name, "n");
+
+  // The other order: source is written before item, which holds the object as a Unit
+  const reversed = Equality.Measure.parse(Equality.Measure.write({ source: both, item: { kind: "Unit", value: both } }));
+  assert.equal(reversed.source?.name, "n");
+  assert.equal(reversed.item?.kind === "Unit" ? reversed.item.value.symbol : undefined, "s");
+});
+
+test("a table with value equality is written for each reference and parses as separate objects", () => {
+  const shared = Equality.Unit.create({ symbol: "m".repeat(1000) });
+  const bytes = Equality.Measure.write({ unit: shared, units: [shared, shared], item: { kind: "Unit", value: shared } });
+  const parsed = Equality.Measure.parse(bytes);
+
+  assert.ok(bytes.length > 4000, "the 1000 character unit must be written for each reference");
+  const item = parsed.item?.kind === "Unit" ? parsed.item.value : undefined;
+  const units = [parsed.unit, parsed.units?.[0], parsed.units?.[1], item];
+  for (const unit of units) {
+    assert.ok(unit !== undefined && Equality.Unit.equals(unit, shared));
+  }
+
+  assert.equal(new Set(units).size, 4);
+});
+
+test("a cycle through a table with value equality and another table throws as a cycle", () => {
+  // The anchor is in the identity map, so the cycle is found when the write reaches it again
+  const link: Equality.LinkInit = {};
+  link.anchor = { link };
+  assert.throws(
+    () => Equality.Link.write(link),
+    /^FlatBufferWriteError: Cannot serialize a reference cycle: an object written as 'Bequadro\.Tests\.Equality\.Anchor' contains itself\.$/,
+  );
+});
+
+test("a table with value equality written again near the nesting limit counts again", () => {
+  // The root's first link holds a table at level 3. Its second link is a chain that reaches the same link at level 64,
+  // where it is written again, so its table is at level 65
+  const shared: Equality.LinkInit = { next: {} };
+  let chain: Equality.LinkInit = shared;
+  for (let i = 0; i < 62; i++) {
+    chain = { next: chain };
+  }
+
+  assert.throws(
+    () => Equality.Link.write({ links: [shared, chain] }),
+    /more than 64 levels deep, because the buffer couldn't be parsed: an object written as 'Bequadro\.Tests\.Equality\.Link' is at level 65\./,
+  );
+});
+
+test("a cycle of tables with value equality throws at the nesting limit", () => {
+  const link: Equality.LinkInit = {};
+  link.links = [link];
+  assert.throws(
+    () => Equality.Link.write(link),
+    /more than 64 levels deep, because the buffer couldn't be parsed: an object written as 'Bequadro\.Tests\.Equality\.Link' is at level 65\. Tables with value equality are written for every reference, so a reference cycle of them also nests this deep\.$/,
   );
 });
 

@@ -437,7 +437,8 @@ internal sealed class PythonModuleEmitter(
         EmitTableFill(w, model, fill, table);
         w.Line();
         w.Line();
-        w.Line($"{name}.__bequadro__ = _bq.TableCodec({table}, {name}, {write}, {fill})");
+        var valueEquality = model.HasValueEquality ? ", value_equality=True" : "";
+        w.Line($"{name}.__bequadro__ = _bq.TableCodec({table}, {name}, {write}, {fill}{valueEquality})");
     }
 
     private static bool IsAlwaysPresent(TableFieldModel field) => field.IsRequired || field.HasValueWhenAbsent;

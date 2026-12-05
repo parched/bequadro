@@ -125,6 +125,57 @@ def test_a_reference_cycle_raises_instead_of_looping() -> None:
         bequadro.write(node)
 
 
+def test_a_table_with_value_equality_is_written_for_each_reference_and_parses_as_separate_objects() -> None:
+    shared = Equality.Unit(symbol="m" * 1000)
+    data = bequadro.write(Equality.Measure(unit=shared, units=[shared, shared], item=shared))
+    parsed = bequadro.parse(Equality.Measure, data)
+
+    assert len(data) > 4000, "the 1000 character unit must be written for each reference"
+    assert parsed.units is not None
+    units = [parsed.unit, parsed.units[0], parsed.units[1], parsed.item]
+    assert all(unit == shared for unit in units)
+    assert len({id(unit) for unit in units}) == 4
+
+
+def test_a_cycle_through_a_table_with_value_equality_and_another_raises_as_a_cycle() -> None:
+    # The anchor is in the identity map, so the cycle is found when the write reaches it again
+    link = Equality.Link()
+    link.anchor = Equality.Anchor(link=link)
+    with pytest.raises(
+        FlatBufferWriteError,
+        match=r"^Cannot serialize a reference cycle: an instance of 'Bequadro\.Tests\.Equality\.Anchor' contains "
+        r"itself\.$",
+    ):
+        bequadro.write(link)
+
+
+def test_a_table_with_value_equality_written_again_near_the_nesting_limit_counts_again() -> None:
+    # The root's first link holds a table at level 3. Its second link is a chain that reaches the same link at level
+    # 64, where it is written again, so its table is at level 65
+    shared = Equality.Link(next=Equality.Link())
+    chain = shared
+    for _ in range(62):
+        chain = Equality.Link(next=chain)
+    with pytest.raises(
+        FlatBufferWriteError,
+        match=r"more than 64 levels deep, because the buffer couldn't be parsed: an instance of "
+        r"'Bequadro\.Tests\.Equality\.Link' is at level 65\.",
+    ):
+        bequadro.write(Equality.Link(links=[shared, chain]))
+
+
+def test_a_cycle_of_tables_with_value_equality_raises_at_the_nesting_limit() -> None:
+    link = Equality.Link()
+    link.links = [link]
+    with pytest.raises(
+        FlatBufferWriteError,
+        match=r"more than 64 levels deep, because the buffer couldn't be parsed: an instance of "
+        r"'Bequadro\.Tests\.Equality\.Link' is at level 65\. Tables with value equality are written for every "
+        r"reference, so a reference cycle of them also nests this deep\.$",
+    ):
+        bequadro.write(link)
+
+
 def chain(depth: int) -> Kitchen.Node:
     node = Kitchen.Node(name="leaf")
     for _ in range(1, depth):
@@ -559,6 +610,92 @@ def test_a_table_position_read_as_two_tables_raises() -> None:
         FlatBufferDataError, match="read as both 'Bequadro.Tests.Kitchen.Node' and 'Bequadro.Tests.Kitchen.Line'"
     ):
         bequadro.parse(Kitchen.Graph, writer.finish(writer.end_table("test")))
+
+
+def test_a_table_position_read_as_a_table_with_value_equality_and_another_reads_as_both() -> None:
+    # Measure's unit and source both refer to one table, whose first field is Unit's symbol and Source's name. Unit has
+    # value equality, so it isn't in the identity map, and only tables in it are checked
+    writer = bequadro.Writer(False)
+    text = writer.write_string("m", "test", "text")
+    writer.start_table(1)
+    writer.add_offset(0, text)
+    table = writer.end_table("test")
+    writer.start_table(7)
+    writer.add_offset(5, table)
+    writer.add_offset(6, table)
+    parsed = bequadro.parse(Equality.Measure, writer.finish(writer.end_table("test")))
+    assert parsed.unit is not None and parsed.unit.symbol == "m"
+    assert parsed.source is not None and parsed.source.name == "m"
+
+
+def test_a_table_with_value_equality_referenced_twice_parses_as_separate_objects() -> None:
+    # The root's next and both of its links point at one table
+    writer = bequadro.Writer(False)
+    writer.start_table(0)
+    leaf = writer.end_table("test")
+    links = writer.write_offset_vector([leaf, leaf])
+    writer.start_table(2)
+    writer.add_offset(0, leaf)
+    writer.add_offset(1, links)
+    parsed = bequadro.parse(Equality.Link, writer.finish(writer.end_table("test")))
+
+    assert parsed.links is not None
+    every = [parsed.next, *parsed.links]
+    assert all(link == Equality.Link() for link in every)
+    assert len({id(link) for link in every}) == 3
+
+
+def test_every_uoffset_referring_to_one_table_with_value_equality_parses_within_the_limit() -> None:
+    # 1,000 uoffsets to one table, which parse into 1,001 tables from a buffer of about 4,030 bytes: close to the limit
+    # of one per 4 bytes, which only uoffsets read more than once can exceed
+    writer = bequadro.Writer(False)
+    writer.start_table(0)
+    leaf = writer.end_table("test")
+    links = writer.write_offset_vector([leaf] * 1000)
+    writer.start_table(2)
+    writer.add_offset(1, links)
+    parsed = bequadro.parse(Equality.Link, writer.finish(writer.end_table("test")))
+    assert parsed.links is not None and len(parsed.links) == 1000
+
+
+def test_a_table_with_value_equality_read_again_near_the_nesting_limit_counts_again() -> None:
+    # The root's links point at one table directly and through a chain, which reaches it at level 64, where it is read
+    # again, so its table is at level 65
+    writer = bequadro.Writer(False)
+    writer.start_table(0)
+    leaf = writer.end_table("test")
+    writer.start_table(1)
+    writer.add_offset(0, leaf)
+    shared = writer.end_table("test")
+    chain = shared
+    for _ in range(62):
+        writer.start_table(1)
+        writer.add_offset(0, chain)
+        chain = writer.end_table("test")
+    links = writer.write_offset_vector([shared, chain])
+    writer.start_table(2)
+    writer.add_offset(1, links)
+    with pytest.raises(FlatBufferDataError, match=r"^The buffer exceeds the maximum table nesting depth of 64\.$"):
+        bequadro.parse(Equality.Link, writer.finish(writer.end_table("test")))
+
+
+def test_tables_with_value_equality_referred_to_exponentially_raise_when_parsing() -> None:
+    # Each level refers to the level below three times, so the 30 levels would parse into 3^29 tables
+    writer = bequadro.Writer(False)
+    writer.start_table(0)
+    current = writer.end_table("test")
+    for _ in range(1, 30):
+        links = writer.write_offset_vector([current, current])
+        writer.start_table(2)
+        writer.add_offset(0, current)
+        writer.add_offset(1, links)
+        current = writer.end_table("test")
+    with pytest.raises(
+        FlatBufferDataError,
+        match=r"^The buffer refers to tables with value equality more than once per 4 bytes of buffer, so it would "
+        r"parse into too many tables\.$",
+    ):
+        bequadro.parse(Equality.Link, writer.finish(current))
 
 
 def test_a_null_element_in_a_vector_of_tables_raises() -> None:

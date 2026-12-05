@@ -45,18 +45,105 @@ public class IdentityTests
     }
 
     /// <summary>
-    /// Sharing follows instances, not equality, even for tables with value equality.
+    /// Tables with value equality aren't shared: each reference is written separately, and parses as its own instance.
     /// </summary>
     [Fact]
-    public void Parse_EqualButSeparateValueEqualityTables_ReturnsSeparateInstances()
+    public void WriteToArray_SharedValueEqualityTable_WritesEachReference()
     {
-        var shared = new Equality.Unit { Symbol = "m" };
-        var measure = new Equality.Measure { Unit = shared, Units = [shared, new Equality.Unit { Symbol = "m" }] };
+        var shared = new Equality.Unit { Symbol = new string('m', 1000) };
+        var measure = new Equality.Measure
+        {
+            Unit = shared,
+            Units = [shared, shared, new Equality.Unit { Symbol = shared.Symbol }],
+            Item = shared,
+        };
 
-        var parsed = Equality.Measure.Serializer.Parse(Equality.Measure.Serializer.WriteToArray(measure));
+        var bytes = Equality.Measure.Serializer.WriteToArray(measure);
+        var parsed = Equality.Measure.Serializer.Parse(bytes);
 
-        parsed.Units![0].Should().BeSameAs(parsed.Unit);
-        parsed.Units[1].Should().Be(parsed.Unit).And.NotBeSameAs(parsed.Unit);
+        bytes.Length.Should().BeGreaterThan(5000, "the 1000 character unit must be written for each reference");
+        // Equal but separate instances aren't merged either
+        Equality.Unit[] units = [parsed.Unit!, parsed.Units![0], parsed.Units[1], parsed.Units[2], parsed.Item.Unit];
+        units.Should().AllSatisfy(unit => unit.Should().Be(shared));
+        units.Distinct(ReferenceEqualityComparer.Instance).Should().HaveCount(5);
+    }
+
+    [Fact]
+    public void Parse_ValueEqualityTableReferencedTwice_ReturnsSeparateInstances()
+    {
+        // The root's next and both of its links point at one table
+        var builder = new FlatBufferBuilder(64);
+        builder.StartTable(0);
+        var leaf = builder.EndTable();
+        var links = LinkVector(builder, leaf, 2);
+        builder.StartTable(2);
+        builder.AddOffset(0, leaf, 0);
+        builder.AddOffset(1, links.Value, 0);
+        builder.Finish(builder.EndTable());
+
+        var parsed = Equality.Link.Serializer.Parse(builder.SizedByteArray());
+
+        Equality.Link[] all = [parsed.Next!, parsed.Links![0], parsed.Links[1]];
+        all.Should().AllSatisfy(link => link.Should().Be(new Equality.Link()));
+        all.Distinct(ReferenceEqualityComparer.Instance).Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void Parse_EveryUOffsetReferencingOneValueEqualityTable_ParsesWithinLimit()
+    {
+        // 1,000 uoffsets to one table, which parse into 1,001 tables from a buffer of about 4,030 bytes: close to the
+        // limit of one per 4 bytes, which only uoffsets read more than once can exceed
+        var builder = new FlatBufferBuilder(64);
+        builder.StartTable(0);
+        var leaf = builder.EndTable();
+        var links = LinkVector(builder, leaf, 1000);
+        builder.StartTable(2);
+        builder.AddOffset(1, links.Value, 0);
+        builder.Finish(builder.EndTable());
+
+        var parsed = Equality.Link.Serializer.Parse(builder.SizedByteArray());
+
+        parsed.Links.Should().HaveCount(1000);
+    }
+
+    [Fact]
+    public void Parse_ValueEqualityTablesReferencedExponentially_ThrowsInvalidData()
+    {
+        // Each level refers to the level below three times, so the 30 levels would parse into 3^29 tables
+        var builder = new FlatBufferBuilder(1024);
+        builder.StartTable(0);
+        var current = builder.EndTable();
+        for (var i = 1; i < 30; i++)
+        {
+            var links = LinkVector(builder, current, 2);
+            builder.StartTable(2);
+            builder.AddOffset(0, current, 0);
+            builder.AddOffset(1, links.Value, 0);
+            current = builder.EndTable();
+        }
+
+        builder.Finish(current);
+        var bytes = builder.SizedByteArray();
+
+        var parse = () => Equality.Link.Serializer.Parse(bytes);
+
+        parse
+            .Should()
+            .Throw<InvalidDataException>()
+            .WithMessage(
+                "The buffer refers to tables with value equality more than once per 4 bytes of buffer, so it would parse into too many tables."
+            );
+    }
+
+    private static VectorOffset LinkVector(FlatBufferBuilder builder, int offset, int count)
+    {
+        builder.StartVector(4, count, 4);
+        for (var i = 0; i < count; i++)
+        {
+            builder.AddOffset(offset);
+        }
+
+        return builder.EndVector();
     }
 
     [Fact]
@@ -272,6 +359,96 @@ public class IdentityTests
         var write = () => Graph.Serializer.WriteToArray(new Graph { Nodes = [a], Lines = [] });
 
         write.Should().Throw<InvalidOperationException>().WithMessage("*cycle*");
+    }
+
+    [Fact]
+    public void WriteToArray_CycleOfValueEqualityTables_ThrowsNestingLimit()
+    {
+        // Not in the identity map, so the cycle is written again at every level until the nesting limit
+        var link = new Equality.Link();
+        link.Links = [link];
+
+        var write = () => Equality.Link.Serializer.WriteToArray(link);
+
+        write
+            .Should()
+            .Throw<InvalidOperationException>()
+            .WithMessage(
+                "*more than 64 levels deep*'Bequadro.Tests.Equality.Link' is at level 65. Tables with value equality are written for every reference, so a reference cycle of them also nests this deep."
+            );
+    }
+
+    [Fact]
+    public void WriteToArray_ValueEqualityTableWrittenAgainBeyondLimit_ThrowsInvalidOperation()
+    {
+        // The root's first link holds a table at level 3. Its second link is a chain that reaches the same link at
+        // level 64, where it is written again, so its table is at level 65
+        var shared = new Equality.Link { Next = new Equality.Link() };
+        var chain = shared;
+        for (var i = 0; i < 62; i++)
+        {
+            chain = new Equality.Link { Next = chain };
+        }
+
+        var write = () => Equality.Link.Serializer.WriteToArray(new Equality.Link { Links = [shared, chain] });
+
+        write
+            .Should()
+            .Throw<InvalidOperationException>()
+            .WithMessage("*more than 64 levels deep*'Bequadro.Tests.Equality.Link' is at level 65.*");
+    }
+
+    [Fact]
+    public void Parse_ValueEqualityTableReadAgainBeyondLimit_ThrowsInvalidData()
+    {
+        // The same shape as a buffer: the root's links point at one table directly and through a chain, which reaches
+        // it at level 64, where it is read again, so its table is at level 65
+        var builder = new FlatBufferBuilder(1024);
+        builder.StartTable(0);
+        var leaf = builder.EndTable();
+        builder.StartTable(1);
+        builder.AddOffset(0, leaf, 0);
+        var shared = builder.EndTable();
+        var chain = shared;
+        for (var i = 0; i < 62; i++)
+        {
+            builder.StartTable(1);
+            builder.AddOffset(0, chain, 0);
+            chain = builder.EndTable();
+        }
+
+        builder.StartVector(4, 2, 4);
+        builder.AddOffset(chain);
+        builder.AddOffset(shared);
+        var links = builder.EndVector();
+        builder.StartTable(2);
+        builder.AddOffset(1, links.Value, 0);
+        builder.Finish(builder.EndTable());
+        var bytes = builder.SizedByteArray();
+
+        var parse = () => Equality.Link.Serializer.Parse(bytes);
+
+        parse
+            .Should()
+            .Throw<InvalidDataException>()
+            .WithMessage("The buffer exceeds the maximum table nesting depth of 64.");
+    }
+
+    [Fact]
+    public void WriteToArray_CycleThroughValueEqualityTableAndAnother_ThrowsCycle()
+    {
+        // The anchor is in the identity map, so the cycle is found when the write reaches it again
+        var link = new Equality.Link();
+        link.Anchor = new Equality.Anchor { Link = link };
+
+        var write = () => Equality.Link.Serializer.WriteToArray(link);
+
+        write
+            .Should()
+            .Throw<InvalidOperationException>()
+            .WithMessage(
+                "Cannot serialize a reference cycle: an instance of 'Bequadro.Tests.Equality.Anchor' contains itself."
+            );
     }
 
     [Fact]

@@ -6,7 +6,7 @@ Bequadro (♮) generates C#, TypeScript and Python from [FlatBuffers](https://fl
 
 - **C# types update in your IDE.** Add your `.fbs` files to the project and the [incremental source generator](#c) updates the C# types and reports schema errors as you edit. Generation runs as part of normal compilation.
 - **Vite keeps TypeScript in sync.** The [Vite plugin](#vite-plugin) generates code before Vite loads your modules and regenerates it when schemas change. While you fix a schema error in the dev server, the overlay shows the error and the last good code stays usable.
-- **Keep shared tables shared.** If two routes reference the same waypoint, Bequadro writes the waypoint once. After a round trip, both routes still reference one waypoint, so an edit through either route is visible through both.
+- **Keep shared tables shared.** If two routes reference the same waypoint, Bequadro writes the waypoint once. After a round trip, both routes still reference one waypoint, so an edit through either route is visible through both. Small tables that you mark to compare by value are copied instead, which is faster.
 - **Use types that fit your language.** The same schema gives you partial classes and pattern matching in [C#](#c), plain objects and discriminated unions in [TypeScript](#typescript), and typed dataclasses in [Python](#python).
 
 ### How It Compares
@@ -119,7 +119,7 @@ var parsed = Model.Serializer.Parse(Model.Serializer.WriteToArray(new Model { No
 ReferenceEquals(parsed.Nodes[0], parsed.Start); // true
 ```
 
-Strings, vectors and structs are written once per reference and parsed as copies, except for strings with `shareStrings: true`. A reference cycle between tables can't be represented in FlatBuffers, so writing one throws `InvalidOperationException`.
+Strings, vectors and structs are written once per reference and parsed as copies, except for strings with `shareStrings: true`. So are tables with [value equality](#value-equality), which makes writing and parsing them faster. A reference cycle between tables can't be represented in FlatBuffers, so writing one throws `InvalidOperationException`.
 
 #### Errors
 
@@ -128,13 +128,13 @@ Strings, vectors and structs are written once per reference and parsed as copies
   - a union declared with `bequadro_exclude_none` has no value;
   - a union holds an unknown member (`UnionUnknown`), whose data isn't kept when parsing;
   - a vector contains null;
-  - the graph contains a cycle;
+  - the graph contains a cycle. A cycle made only of tables with [value equality](#value-equality) is reported as tables nested too deep, because such tables are written for every reference;
   - tables are nested more than 64 levels deep, which is the most that parsing accepts;
   - the buffer would be larger than 2,147,483,591 bytes, the largest .NET array;
   - a table's present inline fields would take more than 65,535 bytes, which only very large structs can do.
 - Passing `null` as the value, the destination or a `byte[]` buffer throws `ArgumentNullException`.
 - Messages name tables, fields and unions as the schema does, so they read the same in C#, TypeScript and Python.
-- Parsing throws `InvalidDataException` when the buffer is malformed, tables are nested more than 64 levels deep, or a required field is missing. With the strict union attributes, it also throws for an unknown discriminator (`bequadro_exhaustive`) or a `NONE` vector element (`bequadro_exclude_none`).
+- Parsing throws `InvalidDataException` when the buffer is malformed, tables are nested more than 64 levels deep, a required field is missing, or it would create more tables with [value equality](#value-equality) than one per 4 bytes of buffer ([Untrusted Input](#untrusted-input)). With the strict union attributes, it also throws for an unknown discriminator (`bequadro_exhaustive`) or a `NONE` vector element (`bequadro_exclude_none`).
 
 ### Generated C#
 
@@ -224,7 +224,7 @@ The class then implements `IEquatable<Unit>`, and overrides `Equals`, `GetHashCo
 Things to be aware of:
 
 - **Mutability**: tables stay mutable. Don't change one while it is a key in a dictionary or a set.
-- **Sharing**: it still follows instances. Two equal but separate instances are written twice and parse as two instances.
+- **No sharing**: such tables aren't shared, in any language, which makes writing and parsing them faster: for many small tables, writing takes about 45% less time in C#, 60% in TypeScript and 14% in Python. Each reference is written separately, even to one instance, and parses as a new instance, so `ReferenceEquals` on parsed instances is false even where the original graph shared one. An instance shared along many paths is written once per path, so don't build deep graphs that share such tables at every level.
 - **Cycles**: comparing or hashing a reference cycle of such tables overflows the stack, as it does for C# records.
 - **Schema evolution**: parsing drops fields that a newer schema added, so buffers that differ only in those fields parse as equal tables.
 
@@ -506,6 +506,8 @@ Parsing never reads out of bounds, hangs or overflows the stack, whatever the bu
 - limit the size of the buffers you accept;
 - enable string sharing when parsing (`shareStrings: true` in C#, `{ shareStrings: true }` in TypeScript or `share_strings=True` in Python) to reuse the string read from a shared buffer offset;
 - avoid large vectors in schemas that untrusted buffers use, or check the buffer's size against what you expect it to hold. Vectors can't be shared, because they are mutable.
+
+Tables with [value equality](#value-equality) aren't shared either, so a buffer could refer to one through many shared paths. Parsing rejects a buffer that would create more of them than one per 4 bytes of buffer, which no buffer written by this version of Bequadro does. A buffer can exceed that only if it shares such tables, or vectors of them. Earlier versions of Bequadro shared such tables, and so did this one for a table before you added the attribute to it, so buffers they wrote are copied too, and rejected if they share enough of them. Each copy also counts towards the nesting limit of 64 where it is reached, so such a buffer is also rejected if it shares one of these tables between a shallow place and one near that limit.
 
 ## License
 

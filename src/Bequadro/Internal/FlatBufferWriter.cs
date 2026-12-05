@@ -105,11 +105,25 @@ public sealed class FlatBufferWriter
     }
 
     /// <summary>
-    /// Writes a table once per object instance; later calls with the same instance return the same offset.
+    /// Writes a table once per object instance; later calls with the same instance return the same offset. A table
+    /// with value equality is written again for every call.
     /// </summary>
     public int WriteTable<T>(T value)
         where T : class, IFlatBufferTable<T>
     {
+        if (T.HasValueEquality)
+        {
+            // Not in the identity map, so only the nesting limit stops a cycle of such tables
+            if (++_depth > FlatBufferReader.MaxDepth)
+            {
+                throw TooDeep(T.SchemaName, valueEquality: true);
+            }
+
+            var tableOffset = T.Write(this, value);
+            _depth--;
+            return tableOffset;
+        }
+
         ref var offset = ref CollectionsMarshal.GetValueRefOrAddDefault(_tableOffsets, value, out var exists);
         if (exists)
         {
@@ -123,9 +137,7 @@ public sealed class FlatBufferWriter
         offset = InProgress;
         if (++_depth > FlatBufferReader.MaxDepth)
         {
-            throw new InvalidOperationException(
-                $"Cannot serialize tables nested more than {FlatBufferReader.MaxDepth} levels deep, because the buffer couldn't be parsed: an instance of '{T.SchemaName}' is at level {_depth}."
-            );
+            throw TooDeep(T.SchemaName, valueEquality: false);
         }
 
         var written = T.Write(this, value);
@@ -133,6 +145,15 @@ public sealed class FlatBufferWriter
         _tableOffsets[value] = written;
         return written;
     }
+
+    private InvalidOperationException TooDeep(string schemaName, bool valueEquality) =>
+        new(
+            $"Cannot serialize tables nested more than {FlatBufferReader.MaxDepth} levels deep, because the buffer couldn't be parsed: an instance of '{schemaName}' is at level {_depth}."
+                + (valueEquality ? CycleHint : "")
+        );
+
+    private const string CycleHint =
+        " Tables with value equality are written for every reference, so a reference cycle of them also nests this deep.";
 
     public (byte Type, int Offset) WriteUnion<T>(in T value)
         where T : struct, IFlatBufferUnion<T> => T.Write(this, value);

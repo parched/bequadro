@@ -36,6 +36,11 @@ export type View = DataView;
 export interface TableCodec<T, TInit> {
   /** The table's fully qualified schema name. */
   readonly name: string;
+  /**
+   * Whether the table has bequadro_value_equality. Such tables aren't shared: each reference is written separately,
+   * and each uoffset parses as a new object.
+   */
+  readonly valueEquality: boolean;
   write(writer: Writer, value: TInit): number;
   /** A new object with every field present, holding its default or undefined. */
   empty(): T;
@@ -124,6 +129,10 @@ const maxDepth = 64;
 const maxSize = 2147483591;
 
 const inProgress = -1;
+
+/** Added to the message for nesting too deep at a table with value equality, which may be a cycle. */
+const cycleHint =
+  " Tables with value equality are written for every reference, so a reference cycle of them also nests this deep.";
 
 const encoder = new TextEncoder();
 
@@ -464,8 +473,8 @@ export class Writer {
   }
 
   /**
-   * Writes a table once per object; later calls with the same object return the same offset. Returns 0 for
-   * an absent table, undefined or null.
+   * Writes a table once per object; later calls with the same object return the same offset. A table with value
+   * equality is written again for every call. Returns 0 for an absent table, undefined or null.
    */
   writeTable<TInit>(codec: TableCodec<unknown, TInit>, value: TInit | null | undefined): number {
     if (value === undefined || value === null) {
@@ -474,6 +483,17 @@ export class Writer {
 
     if (typeof value !== "object") {
       throw new FlatBufferWriteError(`Expected an object for table '${codec.name}', got ${describe(value)}.`);
+    }
+
+    if (codec.valueEquality) {
+      // Not in the identity map, so only the nesting limit stops a cycle of such tables
+      if (++this.#depth > maxDepth) {
+        throw this.#tooDeep(codec, cycleHint);
+      }
+
+      const offset = codec.write(this, value);
+      this.#depth--;
+      return offset;
     }
 
     const written = this.#tables.get(value);
@@ -499,15 +519,19 @@ export class Writer {
     this.#writtenCodecs.push(codec);
     this.#tables.set(value, index);
     if (++this.#depth > maxDepth) {
-      throw new FlatBufferWriteError(
-        `Cannot serialize tables nested more than ${maxDepth} levels deep, because the buffer couldn't be parsed: an object written as '${codec.name}' is at level ${this.#depth}.`,
-      );
+      throw this.#tooDeep(codec, "");
     }
 
     const offset = codec.write(this, value);
     this.#writtenOffsets[index] = offset;
     this.#depth--;
     return offset;
+  }
+
+  #tooDeep(codec: { readonly name: string }, hint: string): FlatBufferWriteError {
+    return new FlatBufferWriteError(
+      `Cannot serialize tables nested more than ${maxDepth} levels deep, because the buffer couldn't be parsed: an object written as '${codec.name}' is at level ${this.#depth}.${hint}`,
+    );
   }
 
   /** Writes a struct out of line, as union members are. */
@@ -988,7 +1012,7 @@ function nullElement(table: string, field: string, elementType: string): FlatBuf
 /** The fewest tables a parse reads before it finds tables by an index instead of a Map (Reader.#tableIndex). */
 const minTablesForIndex = 4096;
 
-/** Reads a buffer with bounds checking, creating one object per table position. */
+/** Reads a buffer with bounds checking, creating one object per table position, or per uoffset for a table with value equality. */
 export class Reader {
   readonly #bytes: Uint8Array;
   readonly #view: DataView;
@@ -1008,6 +1032,10 @@ export class Reader {
   #tablesForIndex: number;
   readonly #strings: Map<number, string> | undefined;
   #depth = 0;
+  // How many more tables with value equality the parse may create. It bounds the number of tables a buffer whose
+  // uoffsets point at one such table many times parses into, as the identity map does for other tables. What each one
+  // holds, such as a vector, is still read for each, as it is for a vector that many tables refer to.
+  #valueTableBudget: number;
 
   constructor(bytes: Uint8Array, shareStrings: boolean) {
     // A plain Uint8Array of this realm over the same memory, so that slice copies into a plain Uint8Array, where a
@@ -1017,6 +1045,7 @@ export class Reader {
     this.#length = bytes.byteLength;
     this.#tablesForIndex = Math.max(minTablesForIndex, this.#length >>> 10);
     this.#strings = shareStrings ? new Map() : undefined;
+    this.#valueTableBudget = this.#length >>> 2;
   }
 
   readRoot<T, TInit>(codec: TableCodec<T, TInit>): T {
@@ -1073,23 +1102,37 @@ export class Reader {
     return decoder.decode(this.#bytes.subarray(start, start + length));
   }
 
-  /** Reads a table, returning the object already read from that position if there is one. */
+  /**
+   * Reads a table, returning the object already read from that position if there is one. A table with value equality
+   * is read into a new object every time.
+   */
   readTable<T, TInit>(codec: TableCodec<T, TInit>, uoffsetPosition: number): T {
     const position = this.#follow(uoffsetPosition);
     this.#checked(position, 4);
-    const index =
-      this.#tableIndex !== undefined && (position & 3) === 0
-        ? this.#tableIndex[position >>> 2]! - 1
-        : (this.#tablePositions.get(position) ?? -1);
-    if (index !== -1) {
-      const existing = this.#tableCodecs[index]!;
-      if (existing !== codec) {
+    // A table with value equality is handled here rather than in a method of its own, which would add a frame per
+    // level of nesting
+    const valueEquality = codec.valueEquality;
+    if (valueEquality) {
+      if (--this.#valueTableBudget < 0) {
         throw new FlatBufferDataError(
-          `The buffer is malformed: the table at ${position} is read as both '${(existing as { name: string }).name}' and '${codec.name}'.`,
+          "The buffer refers to tables with value equality more than once per 4 bytes of buffer, so it would parse into too many tables.",
         );
       }
+    } else {
+      const index =
+        this.#tableIndex !== undefined && (position & 3) === 0
+          ? this.#tableIndex[position >>> 2]! - 1
+          : (this.#tablePositions.get(position) ?? -1);
+      if (index !== -1) {
+        const existing = this.#tableCodecs[index]!;
+        if (existing !== codec) {
+          throw new FlatBufferDataError(
+            `The buffer is malformed: the table at ${position} is read as both '${(existing as { name: string }).name}' and '${codec.name}'.`,
+          );
+        }
 
-      return this.#tableValues[index] as T;
+        return this.#tableValues[index] as T;
+      }
     }
 
     if (++this.#depth > maxDepth) {
@@ -1098,7 +1141,10 @@ export class Reader {
 
     // Recorded before fill, so that a table that refers back to itself gets this same object
     const value = codec.empty();
-    this.#addTable(position, codec, value);
+    if (!valueEquality) {
+      this.#addTable(position, codec, value);
+    }
+
     codec.fill(this, position, value);
     this.#depth--;
     return value;

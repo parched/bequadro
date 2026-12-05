@@ -41,10 +41,11 @@ Acceptance criteria:
 
 - Within one write, a table object that is reachable more than once (by reference identity, not value equality) is written exactly once, and every reference to it uses the same offset.
 - This applies to tables wherever they appear: fields, vectors, unions and the root.
+- Tables declared with `bequadro_value_equality` (SCH-005, API-005) are the exception. They aren't deduplicated: each reference to one is written separately, as a struct's is, even when every reference is to one object.
 - Vectors and structs are *not* deduplicated. Each occurrence is written separately.
 - By default, strings aren't deduplicated either. With `shareStrings: true`, strings that are equal (by ordinal comparison) are written once, and every reference to them uses the same offset.
-- A reference cycle among table objects makes the write throw `InvalidOperationException` with a message naming the table type. It must not loop forever or overflow the stack.
-- Table nesting deeper than 64 levels, the limit for parsing (SER-009), makes the write throw `InvalidOperationException`, so every buffer that is written can be parsed. The root is level 1, and a table already written doesn't count again. However deep the graph, the write doesn't overflow the stack.
+- A reference cycle among table objects makes the write throw `InvalidOperationException` with a message naming the table type. It must not loop forever or overflow the stack. A cycle that passes through a table without value equality throws the message for a cycle. A cycle made only of tables with value equality is written again at every level, so it throws the message for nesting below, which then says that such a cycle is a possible cause.
+- Table nesting deeper than 64 levels, the limit for parsing (SER-009), makes the write throw `InvalidOperationException`, so every buffer that is written can be parsed. The root is level 1, and a table without value equality that is already written doesn't count again. However deep the graph, the write doesn't overflow the stack.
 
 Design decisions:
 
@@ -52,6 +53,8 @@ Design decisions:
 - Cycles cannot be written in FlatBuffers without an infinite buffer. Failing loudly is better than a stack overflow.
 - The nesting limit is the same as the reader's, and both count levels the same way: the writer and the reader visit fields in the same order, so each table is first reached by the same path. Without the limit, a write could succeed and produce a buffer that can't be parsed back.
 - String sharing is optional because it costs a lookup per string written, which made writing buffers full of unique strings about twice as slow. Switched off, its cost isn't measurable. It compares values rather than references, so equal strings built separately are shared too.
+- Tables with value equality aren't deduplicated, for speed. They are the small tables used like structs (API-005), and for those the identity lookup was much of the cost. Without it, writing a vector of 11,000 small tables with value equality took about 45% less time in C#, 60% less in TypeScript and 14% less in Python, and parsing it 22%, 75% and 8% less. Their identity rarely matters, since they compare by value. That they aren't shared is tied to the attribute, rather than an option of its own, because those are the tables whose identity code isn't meant to rely on, and one attribute is simpler than two. Tables without the attribute pay a check of a flag, which costs nothing measurable.
+- Writing a graph in which one object with value equality is referenced many times, through objects with value equality that are themselves referenced many times, writes a copy for every path to it, which can grow exponentially with the depth. The write still ends, when the buffer reaches the size limit (SER-012), but only after writing that much, which can take minutes, or fail first when memory for the buffer can't be allocated.
 
 ## SER-004 Writing Defaults and Absent Fields
 
@@ -126,8 +129,9 @@ Acceptance criteria:
 - A `NONE` element in a union vector parses as `NONE`. For a union declared with `bequadro_exclude_none`, it throws `InvalidDataException`.
 - An enum value that the schema doesn't define is not an error. It parses as that raw value cast to the enum type.
 - Table nesting deeper than 64 levels throws `InvalidDataException`. Writing enforces the same limit (SER-003).
+- A parse that would create more tables with value equality than one for every 4 bytes of the buffer, rounded down, throws `InvalidDataException`, because each uoffset to such a table creates a new instance (SER-011). A parse creates one for every time it reads a uoffset to one, and it reads a uoffset more than once when the uoffset is in a table with value equality, or in a vector, that is itself reached more than once. Every buffer in which each uoffset to such a table is read once is within the limit, because each uoffset takes 4 bytes of its own in a buffer that a writer lays out, as every FlatBuffers writer does. That includes every buffer this version's writers produce, since they share neither those tables nor vectors.
 - Fields that are present in the buffer but not in the schema (newer schema versions) are ignored.
-- These are malformed, and throw `InvalidDataException`: a table position that the buffer's uoffsets reach as two different tables, and a union vector whose discriminator and value vectors differ in length.
+- These are malformed, and throw `InvalidDataException`: a table position that the buffer's uoffsets reach as two different tables, neither of them with value equality, and a union vector whose discriminator and value vectors differ in length. A position reached as a table with value equality and as any other table parses as each of them.
 - These are accepted, as the official readers accept them: any non-zero byte in a `bool` field or vector element reads as `true`; offsets and scalars that aren't aligned (SER-007 constrains writers, not readers); and a string without its trailing zero byte.
 
 Design decisions:
@@ -135,6 +139,7 @@ Design decisions:
 - Parsing is greedy (SER-010), so a buffer whose uoffsets point many times at one large vector parses into a copy of that vector per reference. A hostile buffer can use this to make a parse allocate far more memory than the buffer's size: in a buffer of about 1 MB, 2,000 tables that all refer to one 1 MB vector parse into 2 GB. Strings can be shared (`shareStrings`, SER-011), but vectors can't, because they are mutable. The runtimes don't limit what a parse allocates, because any limit would either reject valid buffers or still allow a large multiple of the buffer's size. The README tells callers who parse untrusted buffers to limit the buffer's size, use `shareStrings: true`, and avoid large vectors of scalars in schemas used for untrusted input.
 - The nesting limit is 64, the default `max_depth` of flatc's verifier, so a buffer that the verifier accepts by default isn't rejected for its depth. Recursive data such as trees and scene graphs can go deeper than a small limit like 20, while 64 is far above the deepest real data measured (9 levels). The limit was 1000. Lowering it keeps the recursion of every runtime shallow, so stack use and Python's recursion limit matter far less.
 - Booleans, alignment and string terminators are checked by no official reader either, and checking them wouldn't make any other value safer to use.
+- The limit on tables with value equality keeps a parse from hanging. Each uoffset to such a table creates a new instance, so without the limit a buffer of a few KB that nests 64 levels, each level referring twice to the one below it, would parse into 2^64 tables. With it, the number of tables a parse creates is bounded by the buffer's size, as it is for other tables by the identity map. What such a table holds is still read for each instance, so one with a large vector, referred to by many uoffsets, allocates a copy of the vector for each, as the tables referring to one vector do above, for about a third as many bytes of buffer per copy: a uoffset of 4 bytes, where a table referring to the vector takes at least 12. It is a counter, so it costs nothing measurable. It can reject a valid buffer that would parse into more such tables than it has groups of 4 bytes: one from another writer that shares vectors of such tables, or such tables that hold others, or one written by an earlier Bequadro release, whose writers shared such tables. Adding the attribute to a table has the same effect on buffers written before, which shared it. Such buffers can also exceed the nesting limit: their writers counted a shared table at its first visit only, and the reader now counts each copy where it is reached. Counting each position once would need the identity map, which is what the attribute avoids, and counting only tables inside other tables with value equality would let a buffer parse into a number of tables that grows with the cube of its size. Checking that a position is read as one table needs the identity map, so positions read as tables with value equality aren't checked. Reading one as two tables reads the same bytes twice, with every access checked, so it is harmless.
 
 ## SER-010 Greedy, Mutable Parsing
 
@@ -148,11 +153,12 @@ Acceptance criteria:
 Acceptance criteria:
 
 - Within one `Parse` call, every uoffset that points at the same table position yields the same C# instance.
-- Writing a parsed graph again preserves the sharing (SER-003).
+- Tables with value equality are the exception, as in SER-003: every uoffset to one yields a new instance, even when it points at the same position as another, and the number of them is limited (SER-009).
+- Writing a parsed graph again preserves the sharing (SER-003). A table with value equality that the buffer shared is written again for each reference.
 - Separate `Parse` calls never share instances.
 - With `shareStrings: true`, every uoffset that points at the same string position yields the same `string` instance. By default, each one yields a fresh string.
 - Vectors and structs are always fresh values.
-- uoffsets are unsigned and point forward, so a valid buffer cannot contain a reference cycle. A malformed buffer whose offsets refer back to a table being read gets the cached instance, so parsing always terminates.
+- uoffsets are unsigned and point forward, so a valid buffer cannot contain a reference cycle. A malformed buffer whose offsets refer back to a table being read gets the cached instance, so parsing always terminates. Tables with value equality aren't cached, so for them the nesting limit and the limit on their number (SER-009) are what end it.
 
 Design decisions:
 

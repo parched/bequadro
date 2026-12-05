@@ -97,7 +97,7 @@ Acceptance criteria:
   - Vector fields are equal when both are null, or when they have the same length and equal elements, whatever their implementations: an array equals a `List<T>` with the same elements. A null vector isn't equal to an empty one, because they are different on the wire (SER-004).
   - Every other field compares under `EqualityComparer<T>.Default`: scalars as `ValueTuple` does, so `NaN` equals `NaN`; strings by ordinal comparison; structs and unions by their generated equality (API-004, API-006); and tables by their own equality, which is by value only if the referenced table also has the attribute.
   - `GetHashCode` is consistent with `Equals`, and combines every field, with vectors hashed element by element.
-  - Sharing on write and read still follows instances, not equality: two equal but separate instances are written twice and parse as two instances (SER-003, SER-011).
+  - The table isn't shared on write or read (SER-003, SER-011): each reference is written separately, even when it is to one instance, and parses as its own instance. Equal instances aren't merged either.
 - `ToString()` returns `Name { Field1 = value1, ... }`, with each value formatted as string interpolation formats it, as a record's `ToString` does: a null value is empty, a vector shows its type name rather than its elements, and a table, struct or union shows its own `ToString()`.
 - `public static global::Bequadro.FlatBufferSerializer<Name> Serializer { get; }` is generated on every table (SER-001).
 - No copy constructor, `OnInitialized` hook or metadata attributes are generated.
@@ -112,6 +112,7 @@ Design decisions:
 - Required scalars stay optional on the wire. FlatBuffers can't tell a scalar equal to its default from an absent one, because writers leave defaults out, and `flatc` rejects `required` on scalars (BQ2008). Requiring them on the wire would reject buffers from other writers, and from older schemas without the field.
 - A vector that defaults to empty starts as `Array.Empty<T>()`, which every instance shares without allocating. Its `IReadOnlyList<T>` type can't change it, so sharing it is safe.
 - Reference equality is the default, so that table instances can key dictionaries, which identity preservation (SER-011) makes useful. Value equality is opt-in, for small tables used like structs, which are tables only so that fields can be added to them later.
+- Tables with value equality aren't shared, because the identity lookup was much of the cost of writing and parsing small tables, and a table that compares by value is one whose identity code shouldn't rely on (SER-003). The attribute also controls sharing, rather than a second attribute, so that the two can't disagree.
 - Value equality applies only as deep as the attribute does. A table without it compares by reference wherever it appears, so adding the attribute to one table never changes how another compares.
 - Tables are mutable, so, as with a record class, changing a table with value equality while it is a key in a dictionary or set makes it unfindable. Comparing or hashing a reference cycle of tables with value equality overflows the stack, as it does for records. Such a cycle can't be written anyway (SER-003).
 - An older reader drops fields added by a newer schema (SER-009), so two buffers that differ only in those fields parse as equal tables.

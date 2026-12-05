@@ -230,7 +230,7 @@ Acceptance criteria:
 - The runtime meets SER-002 to SER-013, with these substitutions:
   - `InvalidDataException` is `FlatBufferDataError`, and `InvalidOperationException` is `FlatBufferWriteError`. Both are exported by the runtime and derive from `ValueError`.
   - `null` is `None`.
-  - Identity is object identity: one table object is written once, and one table position parses as one object. This holds for tables with value equality too.
+  - Identity is object identity: one table object is written once, and one table position parses as one object, except for tables with value equality, which aren't shared (SER-003, SER-011).
   - The size limit of SER-012 is the same number, 2,147,483,591 bytes.
   - Nesting up to the limit of SER-003 and SER-009 is written and parsed without `RecursionError`, whatever `sys.getrecursionlimit()` is and however deep the caller's stack already is. To do so, `write` and `parse` raise the recursion limit, for the rest of the process, to the current stack depth plus 4 frames for each level of nesting plus a margin of 1000, if it is lower. They never lower it.
   - Once `parse` returns or raises, it holds no export of `data`'s buffer, so a `bytearray` can be resized and an `mmap` closed even while the exception is alive. The same holds for a `[ubyte]` value once `write` returns or raises. A buffer that isn't C-contiguous, such as a `memoryview` slice with a step, is copied.

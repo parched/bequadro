@@ -480,7 +480,7 @@ def _bq_fill_Measure_8(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Measure) -> None:
     _bq_o.unit = "" if _bq_p == 0 else _bq_r.read_string(_bq_p)
 
 
-Measure.__bequadro__ = _bq.TableCodec("Sample.Geometry.Measure", Measure, _bq_write_Measure_8, _bq_fill_Measure_8)
+Measure.__bequadro__ = _bq.TableCodec("Sample.Geometry.Measure", Measure, _bq_write_Measure_8, _bq_fill_Measure_8, value_equality=True)
 
 
 def _bq_write_Empty_9(_bq_w: _bq.Writer, _bq_v: Empty) -> int:
