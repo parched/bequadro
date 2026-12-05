@@ -219,7 +219,10 @@ internal sealed class PythonModuleEmitter(
             w.Line("@_bq.final");
         }
 
-        w.Line($"class {model.Name}(_bq.IntEnum):" + (ignore ? "  # type: ignore[misc]" : ""));
+        w.Line(
+            $"class {model.Name}(_bq.{(model.IsExhaustive ? "ExhaustiveIntEnum" : "IntEnum")}):"
+                + (ignore ? "  # type: ignore[misc]" : "")
+        );
         w.Indent();
         Docstring(w, model.Documentation, model.RenamedFrom);
         foreach (var member in model.Members)
@@ -301,7 +304,7 @@ internal sealed class PythonModuleEmitter(
                 foreach (var member in runs[run].Fields)
                 {
                     w.Line(
-                        $"_bq.check({KindConstant(member.Type.Scalar)}, _bq_v.{member.Name}, _bq_owner, _bq_name + \".{member.SchemaName}\"),"
+                        $"{Check(member.Type, $"_bq_v.{member.Name}", "_bq_owner", $"_bq_name + \".{member.SchemaName}\"")},"
                     );
                 }
 
@@ -336,6 +339,8 @@ internal sealed class PythonModuleEmitter(
             var value = field.Type.Kind switch
             {
                 TypeKind.Struct => $"{TypeRef(field.Type)}.__bequadro__.read(_bq_data, {At(field.Offset)})",
+                TypeKind.Enum when field.Type.EnumIsExhaustive =>
+                    $"_bq.read_enum({TypeRef(field.Type)}, {unpacked}, {schemaName}, {Literal(field.SchemaName)})",
                 TypeKind.Enum => $"{TypeRef(field.Type)}({unpacked})",
                 _ => unpacked,
             };
@@ -455,7 +460,12 @@ internal sealed class PythonModuleEmitter(
         {
             var slot = field.Slot;
             var fieldName = Literal(field.SchemaName);
-            var writeChild = WriteChild(field.Type, $"_bq_f{slot}", table, fieldName);
+            var writeChild = WriteChild(
+                field.Type,
+                CheckedVector(field.Type, $"_bq_f{slot}", table, fieldName),
+                table,
+                fieldName
+            );
             if (field.IsRequired)
             {
                 w.Line($"_bq_f{slot} = _bq.required(_bq_v.{field.Name}, {table}, {fieldName})");
@@ -529,12 +539,12 @@ internal sealed class PythonModuleEmitter(
                     w.Line($"_bq_s{slot} = _bq_v.{field.Name}");
                     w.Line($"if _bq_s{slot} is not None:");
                     w.Line(
-                        $"    _bq_w.add_scalar({slot}, {kind}, _bq.check({kind}, _bq_s{slot}, {table}, {fieldName}))"
+                        $"    _bq_w.add_scalar({slot}, {kind}, {Check(field.Type, $"_bq_s{slot}", table, fieldName)})"
                     );
                 }
                 else
                 {
-                    w.Line($"_bq_c{slot} = _bq.check({kind}, _bq_v.{field.Name}, {table}, {fieldName})");
+                    w.Line($"_bq_c{slot} = {Check(field.Type, $"_bq_v.{field.Name}", table, fieldName)}");
                     w.Line($"if {NotDefault(field, $"_bq_c{slot}")}:");
                     w.Line($"    _bq_w.add_scalar({slot}, {kind}, _bq_c{slot})");
                 }
@@ -652,7 +662,7 @@ internal sealed class PythonModuleEmitter(
             }
 
             w.Line($"_bq_p = _bq_r.field(_bq_t, {slot})");
-            var readField = ReadExpression(field.Type);
+            var readField = ReadExpression(field.Type, table, Literal(field.SchemaName));
             if (field.IsRequired)
             {
                 w.Line("if _bq_p == 0:");
@@ -672,10 +682,33 @@ internal sealed class PythonModuleEmitter(
         w.Unindent();
     }
 
-    private string ReadExpression(TypeModel type) =>
+    /// <summary>
+    /// The call that checks a scalar or enum value to write, which for an exhaustive enum also checks that the enum
+    /// defines it (SER-004). owner and name are Python expressions.
+    /// </summary>
+    private string Check(TypeModel type, string value, string owner, string name) =>
+        type is { Kind: TypeKind.Enum, EnumIsExhaustive: true }
+            ? $"_bq.check_enum({TypeRef(type)}, {KindConstant(type.Scalar)}, {value}, {owner}, {name})"
+            : $"_bq.check({KindConstant(type.Scalar)}, {value}, {owner}, {name})";
+
+    /// <summary>
+    /// The vector to write for a field, checked first if its elements are of an exhaustive enum (SER-004).
+    /// </summary>
+    private string CheckedVector(TypeModel type, string value, string owner, string name) =>
+        type.Element is { Kind: TypeKind.Enum, EnumIsExhaustive: true } element
+            ? $"_bq.check_enum_vector({TypeRef(element)}, {KindConstant(element.Scalar)}, {value}, {owner}, {name})"
+            : value;
+
+    /// <summary>
+    /// The expression that reads a field at <c>_bq_p</c>. Values of exhaustive enums are checked (SER-009), with table
+    /// and name, Python expressions, for messages.
+    /// </summary>
+    private string ReadExpression(TypeModel type, string table, string name) =>
         type.Kind switch
         {
             TypeKind.Scalar => $"_bq_r.read_scalar({KindConstant(type.Scalar)}, _bq_p)",
+            TypeKind.Enum when type.EnumIsExhaustive =>
+                $"_bq.read_enum({TypeRef(type)}, _bq_r.read_scalar({KindConstant(type.Scalar)}, _bq_p), {table}, {name})",
             TypeKind.Enum => $"{TypeRef(type)}(_bq_r.read_scalar({KindConstant(type.Scalar)}, _bq_p))",
             TypeKind.Struct => $"_bq_r.read_struct({TypeRef(type)}.__bequadro__, _bq_p)",
             TypeKind.String => "_bq_r.read_string(_bq_p)",
@@ -684,6 +717,8 @@ internal sealed class PythonModuleEmitter(
             {
                 TypeKind.Scalar when type.Element.Scalar == ScalarKind.UInt8 => "_bq_r.read_bytes(_bq_p)",
                 TypeKind.Scalar => $"_bq_r.read_scalar_vector({KindConstant(type.Element.Scalar)}, _bq_p)",
+                TypeKind.Enum when type.Element.EnumIsExhaustive =>
+                    $"_bq.read_enum_vector({TypeRef(type.Element)}, _bq_r.read_scalar_vector({KindConstant(type.Element.Scalar)}, _bq_p), {table}, {name})",
                 TypeKind.Enum =>
                     $"[{TypeRef(type.Element)}(_bq_x) for _bq_x in _bq_r.read_scalar_vector({KindConstant(type.Element.Scalar)}, _bq_p)]",
                 TypeKind.Struct => $"_bq_r.read_struct_vector({TypeRef(type.Element)}.__bequadro__, _bq_p)",

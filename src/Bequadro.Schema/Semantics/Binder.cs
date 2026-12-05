@@ -91,13 +91,13 @@ internal sealed class Binder
     private const string UnionTypeSuffix = "_type";
 
     /// <summary>
-    /// The kind of declaration each Bequadro attribute is valid on.
+    /// The kinds of declaration each Bequadro attribute is valid on.
     /// </summary>
-    private static readonly Dictionary<string, DeclarationKind> BequadroAttributes = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, DeclarationKind[]> BequadroAttributes = new(StringComparer.Ordinal)
     {
-        [ExcludeNoneAttribute] = DeclarationKind.Union,
-        [ExhaustiveAttribute] = DeclarationKind.Union,
-        [ValueEqualityAttribute] = DeclarationKind.Table,
+        [ExcludeNoneAttribute] = [DeclarationKind.Union],
+        [ExhaustiveAttribute] = [DeclarationKind.Union, DeclarationKind.Enum],
+        [ValueEqualityAttribute] = [DeclarationKind.Table],
     };
 
     /// <summary>
@@ -412,7 +412,7 @@ internal sealed class Binder
     /// </summary>
     private void CheckBequadroAttribute(AttributeSyntax attribute, DeclarationKind? declarationKind)
     {
-        if (!BequadroAttributes.TryGetValue(attribute.Name, out var validKind))
+        if (!BequadroAttributes.TryGetValue(attribute.Name, out var validKinds))
         {
             Report(
                 DiagnosticIds.InvalidBequadroAttribute,
@@ -420,12 +420,12 @@ internal sealed class Binder
                 $"'{attribute.Name}' is not a Bequadro attribute; the supported attributes are '{ExcludeNoneAttribute}', '{ExhaustiveAttribute}' and '{ValueEqualityAttribute}'"
             );
         }
-        else if (declarationKind != validKind)
+        else if (declarationKind is not { } kind || Array.IndexOf(validKinds, kind) < 0)
         {
             Report(
                 DiagnosticIds.InvalidBequadroAttribute,
                 attribute.Span,
-                $"The '{attribute.Name}' attribute is only valid on a {validKind.ToString().ToLowerInvariant()} declaration"
+                $"The '{attribute.Name}' attribute is only valid on a {string.Join(" or ", validKinds.Select(k => k.ToString().ToLowerInvariant()))} declaration"
             );
         }
         else if (attribute.Value is not null)
@@ -932,6 +932,22 @@ internal sealed class Binder
                 continue;
             }
 
+            // A struct field is zero in every target until it is set, and zero isn't a value of such an enum
+            if (
+                type is { Kind: TypeKind.Enum, EnumIsExhaustive: true }
+                && GetEnum(_declarations[type.FullName!]) is { HasZero: false }
+            )
+            {
+                Report(
+                    DiagnosticIds.ExhaustiveEnumWithoutZero,
+                    field.NameSpan,
+                    field.Name,
+                    syntax.FullName,
+                    type.FullName!
+                );
+                continue;
+            }
+
             var fieldOffset = Align(offset, type.InlineAlignment);
             if (fieldOffset + type.InlineSize > MaxStructSize)
             {
@@ -1043,7 +1059,14 @@ internal sealed class Binder
         var members = info
             .Members.Select(member => new EnumMemberModel(member.Name, member.Value, member.Documentation))
             .ToEquatableArray();
-        return new EnumModel(syntax.Namespace, syntax.Name, syntax.Documentation, info.Underlying, members);
+        return new EnumModel(
+            syntax.Namespace,
+            syntax.Name,
+            syntax.Documentation,
+            info.Underlying,
+            members,
+            IsExhaustive: HasAttribute(syntax, ExhaustiveAttribute)
+        );
     }
 
     /// <summary>
@@ -1403,7 +1426,12 @@ internal sealed class Binder
 
     private TypeModel? EnumType(Declaration declaration) =>
         GetEnum(declaration) is { } info
-            ? new TypeModel(TypeKind.Enum, info.Underlying, declaration.Syntax.FullName)
+            ? new TypeModel(
+                TypeKind.Enum,
+                info.Underlying,
+                declaration.Syntax.FullName,
+                EnumIsExhaustive: HasAttribute(declaration.Syntax, ExhaustiveAttribute)
+            )
             : null;
 
     private TypeModel? StructType(Declaration declaration) =>

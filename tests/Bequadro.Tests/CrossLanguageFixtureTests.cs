@@ -58,6 +58,7 @@ public class CrossLanguageFixtureTests
         Add("node-chain-64", NodeChain(64));
         Add("measure", FullMeasure());
         Add("largest-struct", new LargestHolder { Largest = default });
+        Add("gauge-full", ExhaustiveEnumTests.Full());
 
         var google = GoogleInteropTests.BuildGoogleSink();
         AddBuffers(
@@ -113,6 +114,11 @@ public class CrossLanguageFixtureTests
             UnionSerializationTests.HolderBuffer(shapeTypes: [0, UnionSerializationTests.MarkerType])
         );
         WriteParseFixture("holder-exhaustive-unknown", UnionSerializationTests.HolderBuffer(requiredStrictType: 200));
+        foreach (var place in ExhaustiveEnumTests.UndefinedPlaces.Select(row => row.Data.Item1))
+        {
+            WriteParseFixture($"gauge-undefined-{place}", ExhaustiveEnumTests.UndefinedBuffer(place));
+        }
+
         WriteParseFixture(
             "holder-none-in-strict-vector",
             UnionSerializationTests.HolderBuffer(strictTypes: [UnionSerializationTests.StrictMarkerType, 0])
@@ -133,6 +139,10 @@ public class CrossLanguageFixtureTests
                 var root when root == typeof(Measure).FullName => Rewrite<Measure>(input, shareStrings),
                 var root when root == typeof(LargestHolder).FullName => Rewrite<LargestHolder>(input, shareStrings),
                 var root when root == typeof(Evolution.After).FullName => Rewrite<Evolution.After>(input, shareStrings),
+                var root when root == typeof(Exhaustive.Gauge).FullName => Rewrite<Exhaustive.Gauge>(
+                    input,
+                    shareStrings
+                ),
                 var root when root == typeof(Defaults.Defaulted).FullName => Rewrite<Defaults.Defaulted>(
                     input,
                     shareStrings

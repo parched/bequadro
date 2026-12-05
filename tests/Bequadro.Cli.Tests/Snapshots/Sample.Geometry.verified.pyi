@@ -13,6 +13,14 @@ class Color(_bq.IntEnum):
     """Green <is> & "quoted" */ closed."""
 
 
+class Tone(_bq.ExhaustiveIntEnum):
+    """Exhaustive: values it doesn't define are rejected."""
+
+    Low = -1
+    Mid = 0
+    High = 1
+
+
 class Wide(_bq.IntEnum):
     Min = -9223372036854775808
     Zero = 0
@@ -26,6 +34,7 @@ class Point(_bq.Struct):
     x: float = 0.0
     flag: bool = False
     color: Color = Color.Red
+    tone: Tone = Tone.Mid
 
     def __eq__(_bq_self, _bq_other: object) -> bool: ...
     __hash__ = None  # type: ignore[assignment]
@@ -80,6 +89,9 @@ class Drawing(_bq.Table):
     blob: bytearray = _bq.field(default_factory=bytearray)
     parts: list[Shape | None] = _bq.field(default_factory=lambda: [])
     subtitle: str = "Untitled \"draft\"\t\u2028\u202e"
+    tone: Tone = Tone.High
+    optional_tone: Tone | None = None
+    tones: list[Tone] | None = None
 
 
 @_bq.final

@@ -73,11 +73,13 @@ Acceptance criteria:
 - A required union field that is `NONE` makes the write throw `InvalidOperationException`, with a message naming the table and field.
 - For a union declared with `bequadro_exclude_none`, a value with no member (`default`) makes the write throw `InvalidOperationException`, whether it is in a field or in a vector. An absent optional field of such a union is expressed as `null`.
 - A union holding `UnionUnknown` makes the write throw `InvalidOperationException`. Only its discriminator was kept when parsing, so its value can't be written.
+- A value of an enum declared with `bequadro_exhaustive` (SCH-007) that the enum doesn't define makes the write throw `InvalidOperationException`, with a message naming the value and the field, or the struct and its field, with the index of a vector element. TypeScript and Python name a struct's field by its path from the table instead, such as `readings[1].level`, as their other checks of written values do (TS-011, PY-011). A field equal to its default isn't written, so it isn't checked, but the default is always defined.
 
 Design decisions:
 
 - The comparison with a default is what the C++ `FlatBufferBuilder` does (`IsTheSameAs` in `flatbuffers/base.h`): `==`, and with `FLATBUFFERS_NAN_DEFAULTS`, any NaN equals a NaN default. A writer that kept the sign of zero would write fields `flatc`'s writers leave out. If the sign of a zero matters, give the field no default, or make it optional (`= null`).
 - A null vector that defaults to empty, or a null string with a default, is an error rather than another way to write the default: the property's type says it is never null, so a null is a mistake in the code that set it, and writing it as the default would hide that.
+- A vector of an exhaustive enum is checked element by element before it is written, and then written as any vector of its underlying type, so the writing stays one fast copy. The check comes before the vector's size is checked against the limit (SER-012), so a collection too large to write is read in full before it is rejected, which only matters for a collection that reports a size it doesn't hold, such as a sparse JavaScript array or a computed C# list. A collection that returns a different element each time it is read, such as a custom C# list, a Python sequence or a JavaScript array with getters, can therefore pass the check and write a value the enum doesn't define. The writer reads each value as it is when read, and doesn't guard against a graph that changes while it is written.
 
 ## SER-005 Determinism
 
@@ -127,7 +129,7 @@ Acceptance criteria:
 - A union discriminator that the schema doesn't define parses as `UnionUnknown` with that discriminator, without following its uoffset. For a union declared with `bequadro_exhaustive`, it throws `InvalidDataException`.
 - A union field whose discriminator is 0, or whose discriminator or value slot is absent, parses as `NONE` (or `null` for a union declared with `bequadro_exclude_none`). If the field is required, it is missing.
 - A `NONE` element in a union vector parses as `NONE`. For a union declared with `bequadro_exclude_none`, it throws `InvalidDataException`.
-- An enum value that the schema doesn't define is not an error. It parses as that raw value cast to the enum type.
+- An enum value that the schema doesn't define is not an error. It parses as that raw value cast to the enum type. For an enum declared with `bequadro_exhaustive` (SCH-007), it throws `InvalidDataException`, with a message naming the value and the field, or the struct and its field, with the index of a vector element.
 - Table nesting deeper than 64 levels throws `InvalidDataException`. Writing enforces the same limit (SER-003).
 - A parse that would create more tables with value equality than one for every 4 bytes of the buffer, rounded down, throws `InvalidDataException`, because each uoffset to such a table creates a new instance (SER-011). A parse creates one for every time it reads a uoffset to one, and it reads a uoffset more than once when the uoffset is in a table with value equality, or in a vector, that is itself reached more than once. Every buffer in which each uoffset to such a table is read once is within the limit, because each uoffset takes 4 bytes of its own in a buffer that a writer lays out, as every FlatBuffers writer does. That includes every buffer this version's writers produce, since they share neither those tables nor vectors.
 - Fields that are present in the buffer but not in the schema (newer schema versions) are ignored.

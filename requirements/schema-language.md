@@ -139,6 +139,14 @@ Acceptance criteria:
 - Value names must be unique within the enum (BQ2006).
 - An enum declared without values, `enum E : byte {}`, has the one value `NONE` = 0, as in `flatc` (`Parser::ParseEnum`).
 - `bit_flags` produces BQ3001.
+- Without attributes, values the enum doesn't define are read and written like any other (SER-009). `bequadro_exhaustive` on the declaration rejects them instead: parsing one is malformed (SER-009) and writing one is an error (SER-004), wherever the enum appears: a field, an optional field, a vector, or a struct field.
+- A struct field whose type is an exhaustive enum without a value equal to 0 produces BQ2026.
+
+Design decisions:
+
+- Exhaustive enums let a target represent an enum by its values alone, with nothing for values from newer schemas, as a Rust `enum` does, and let code match on them without a fallback branch, except in C#, where an enum type holds any value of its underlying type. The default stays what FlatBuffers specifies, so that readers tolerate values added by newer schemas, as for unions (SCH-008).
+- Writing rejects an undefined value too, so that every buffer a writer produces can be parsed, as for nesting (SER-003).
+- A struct field starts as zero in every target (`default` in C#, `create` in TypeScript, the dataclass default in Python), and is written as zero when an input object leaves it out. Zero isn't a value of an exhaustive enum without 0, so such a field would make every new struct unwritable. Table fields don't have the problem: one without a default needs the enum to define 0 already (BQ2014).
 
 ## SCH-008 Unions
 
@@ -204,7 +212,7 @@ Attributes appear in parentheses after a declaration name, field type or enum va
 Acceptance criteria:
 
 - `required` and `deprecated` are built in and supported on table fields (SCH-005). On a declaration, an enum value or a union member they are accepted and have no effect. `deprecated` on a struct field produces BQ2025 (SCH-006).
-- Attributes starting with `bequadro_` are Bequadro's own, and take no value. `bequadro_exclude_none` and `bequadro_exhaustive` are valid on union declarations (SCH-008), and `bequadro_value_equality` on table declarations (SCH-005). They need no `attribute` declaration, but may have one, which `flatc` requires. Any other `bequadro_` attribute, one used on any other element, or one given a value, produces BQ2020.
+- Attributes starting with `bequadro_` are Bequadro's own, and take no value. `bequadro_exclude_none` is valid on union declarations (SCH-008), `bequadro_exhaustive` on union and enum declarations (SCH-007, SCH-008), and `bequadro_value_equality` on table declarations (SCH-005). They need no `attribute` declaration, but may have one, which `flatc` requires. Any other `bequadro_` attribute, one used on any other element, or one given a value, produces BQ2020.
 - These built-in `flatc` attributes would change the wire format or semantics, and produce BQ3001: `id`, `key`, `bit_flags`, `force_align`, `nested_flatbuffer`, `flexbuffer`, `hash`, `original_order`, `offset64` and `vector64`.
 - These built-in `flatc` attributes have no effect on generated code, and are accepted and ignored without being declared: `native_inline`, `native_default`, `native_custom_alloc`, `native_type`, `native_type_pack_name`, `cpp_type`, `cpp_ptr_type`, `cpp_ptr_type_get`, `cpp_str_type`, `cpp_str_flex_ctor`, `shared`, `csharp_partial`, `streaming`, `idempotent`, `private`.
 - Any other attribute must be declared with an `attribute` statement before it is used: earlier in the same file, or in a file it includes, directly or transitively, that isn't in an include cycle with it. Otherwise BQ2005 is reported.

@@ -59,9 +59,15 @@ public sealed partial class Drawing : global::Bequadro.Internal.IFlatBufferTable
 
     public string Subtitle { get; set; } = "Untitled \"draft\"\t\u2028\u202e";
 
+    public global::Sample.Geometry.Tone Tone { get; set; } = global::Sample.Geometry.Tone.High;
+
+    public global::Sample.Geometry.Tone? OptionalTone { get; set; }
+
+    public global::System.Collections.Generic.IReadOnlyList<global::Sample.Geometry.Tone>? Tones { get; set; }
+
     public static global::Bequadro.FlatBufferSerializer<global::Sample.Geometry.Drawing> Serializer => global::Bequadro.FlatBufferSerializer<global::Sample.Geometry.Drawing>.Instance;
 
-    public override string ToString() => $"Drawing {{ Title = {this.Title}, Scale = {this.Scale}, Layer = {this.Layer}, Color = {this.Color}, Origin = {this.Origin}, Bounds = {this.Bounds}, Label = {this.Label}, Shape = {this.Shape}, RequiredShape = {this.RequiredShape}, Weights = {this.Weights}, Colors = {this.Colors}, Names = {this.Names}, Points = {this.Points}, Labels = {this.Labels}, Shapes = {this.Shapes}, Strict = {this.Strict}, Visible = {this.Visible}, Tags = {this.Tags}, Parts = {this.Parts}, Subtitle = {this.Subtitle} }}";
+    public override string ToString() => $"Drawing {{ Title = {this.Title}, Scale = {this.Scale}, Layer = {this.Layer}, Color = {this.Color}, Origin = {this.Origin}, Bounds = {this.Bounds}, Label = {this.Label}, Shape = {this.Shape}, RequiredShape = {this.RequiredShape}, Weights = {this.Weights}, Colors = {this.Colors}, Names = {this.Names}, Points = {this.Points}, Labels = {this.Labels}, Shapes = {this.Shapes}, Strict = {this.Strict}, Visible = {this.Visible}, Tags = {this.Tags}, Parts = {this.Parts}, Subtitle = {this.Subtitle}, Tone = {this.Tone}, OptionalTone = {this.OptionalTone}, Tones = {this.Tones} }}";
 
     static string global::Bequadro.Internal.IFlatBufferTable<global::Sample.Geometry.Drawing>.SchemaName => "Sample.Geometry.Drawing";
 
@@ -90,7 +96,8 @@ public sealed partial class Drawing : global::Bequadro.Internal.IFlatBufferTable
         (int Type, int Offset) offset23 = value23.Count != 0 ? writer.WriteUnionVector(value23) : default;
         string value24 = value.Subtitle ?? throw new global::System.InvalidOperationException("Field 'subtitle' of table 'Sample.Geometry.Drawing' is null.");
         int offset24 = value24 != "Untitled \"draft\"\t\u2028\u202e" ? writer.WriteString(value24) : default;
-        writer.StartTable(25);
+        int offset27 = value.Tones is { } value27 ? writer.WriteScalarVector(global::Bequadro.Internal.EnumValueChecks.WriteVector(value27, "Sample.Geometry.Drawing", "tones")) : default;
+        writer.StartTable(28);
         if (value.Scale != 1.5d) writer.AddScalar(1, value.Scale);
         if (value.Origin is { } struct4) writer.AddStruct(4, struct4);
         writer.AddStruct(5, value.Bounds);
@@ -117,6 +124,9 @@ public sealed partial class Drawing : global::Bequadro.Internal.IFlatBufferTable
             writer.AddOffset(23, offset23.Offset);
         }
         if (offset24 != 0) writer.AddOffset(24, offset24);
+        if (offset27 != 0) writer.AddOffset(27, offset27);
+        if (value.Tone != global::Sample.Geometry.Tone.High) writer.AddScalar(25, global::Bequadro.Internal.EnumValueChecks.Write(value.Tone, "Sample.Geometry.Drawing", "tone"));
+        if (value.OptionalTone is { } scalar26) writer.AddScalar(26, global::Bequadro.Internal.EnumValueChecks.Write(scalar26, "Sample.Geometry.Drawing", "optional_tone"));
         if (value.Color != global::Sample.Geometry.Color.Green) writer.AddScalar(3, value.Color);
         if (offset8.Offset != 0) writer.AddScalar(7, offset8.Type);
         if (offset10.Offset != 0) writer.AddScalar(9, offset10.Type);
@@ -174,5 +184,11 @@ public sealed partial class Drawing : global::Bequadro.Internal.IFlatBufferTable
         if (type23 != 0 && position23 != 0) value.Parts = reader.ReadUnionVector<global::Sample.Geometry.Shape>(type23, position23);
         int position24 = reader.GetFieldPosition(table, 24);
         if (position24 != 0) value.Subtitle = reader.ReadString(position24);
+        int position25 = reader.GetFieldPosition(table, 25);
+        if (position25 != 0) value.Tone = global::Bequadro.Internal.EnumValueChecks.Read(reader.ReadScalar<global::Sample.Geometry.Tone>(position25), "Sample.Geometry.Drawing", "tone");
+        int position26 = reader.GetFieldPosition(table, 26);
+        if (position26 != 0) value.OptionalTone = global::Bequadro.Internal.EnumValueChecks.Read(reader.ReadScalar<global::Sample.Geometry.Tone>(position26), "Sample.Geometry.Drawing", "optional_tone");
+        int position27 = reader.GetFieldPosition(table, 27);
+        if (position27 != 0) value.Tones = global::Bequadro.Internal.EnumValueChecks.ReadVector(reader.ReadScalarVector<global::Sample.Geometry.Tone>(position27), "Sample.Geometry.Drawing", "tones");
     }
 }

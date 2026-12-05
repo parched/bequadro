@@ -59,6 +59,17 @@ export interface StructCodec<T, TInit> {
   read(view: DataView, offset: number): T;
 }
 
+/** The values an enum declared with bequadro_exhaustive defines, which are the only ones it parses and writes. */
+export interface EnumCodec {
+  readonly values: ReadonlySet<number> | ReadonlySet<bigint>;
+  /** Whether the values are bigints, as for a 64-bit enum. */
+  readonly bigint: boolean;
+}
+
+export function enumCodec(values: readonly number[] | readonly bigint[]): EnumCodec {
+  return { values: new Set<number | bigint>(values) as ReadonlySet<number> | ReadonlySet<bigint>, bigint: typeof values[0] === "bigint" };
+}
+
 export interface UnionCodec<T, TInit> {
   readonly name: string;
   /** Whether NONE is a value, which it isn't for a union declared with bequadro_exclude_none. */
@@ -227,6 +238,62 @@ export function check(kind: number, value: unknown, table: string, field: string
 
   const expected = kind === Bool ? "a boolean" : kind === Int64 || kind === Uint64 ? "a bigint" : "a number";
   throw new FlatBufferWriteError(`Expected ${expected} for ${where(table, elementPath(field, index))}, got ${describe(value)}.`);
+}
+
+/** Whether value is a number, or a bigint for a 64-bit enum, that an exhaustive enum doesn't define. Values of other types are left to check. */
+function isUndefinedEnumValue(codec: EnumCodec, value: unknown): value is number | bigint {
+  return typeof value === (codec.bigint ? "bigint" : "number") && !(codec.values as ReadonlySet<unknown>).has(value);
+}
+
+/** Returns a value read for an exhaustive enum, throwing if the enum doesn't define it. */
+export function readEnum<T>(codec: EnumCodec, value: number | bigint | boolean, owner: string, field: string): T {
+  if (!(codec.values as ReadonlySet<unknown>).has(value)) {
+    throw undefinedEnumValue(value, owner, field);
+  }
+
+  return value as T;
+}
+
+/** Returns a vector read for an exhaustive enum, throwing if the enum doesn't define one of its elements. */
+export function readEnumVector<T>(codec: EnumCodec, values: (number | bigint)[], owner: string, field: string): T[] {
+  for (let i = 0; i < values.length; i++) {
+    if (!(codec.values as ReadonlySet<unknown>).has(values[i])) {
+      throw undefinedEnumValue(values[i], owner, elementPath(field, i));
+    }
+  }
+
+  return values as T[];
+}
+
+function undefinedEnumValue(value: unknown, owner: string, field: string): FlatBufferDataError {
+  return new FlatBufferDataError(
+    `The buffer contains the value ${String(value)} for ${where(owner, field)}, which its enum, declared with bequadro_exhaustive, doesn't define.`,
+  );
+}
+
+/**
+ * Returns a value to write for an exhaustive enum, throwing if it is a number the enum doesn't define. Values
+ * of other types are returned for the writer to check. index is that of a vector element, or -1.
+ */
+export function writableEnum(codec: EnumCodec, value: unknown, owner: string, field: string, index = -1): unknown {
+  if (isUndefinedEnumValue(codec, value)) {
+    throw new FlatBufferWriteError(
+      `Cannot serialize the value ${String(value)} for ${where(owner, elementPath(field, index))}, which its enum, declared with bequadro_exhaustive, doesn't define.`,
+    );
+  }
+
+  return value;
+}
+
+/** Returns a vector to write for an exhaustive enum, throwing if the enum doesn't define one of its elements. */
+export function writableEnumVector(codec: EnumCodec, values: unknown, owner: string, field: string): unknown {
+  if (Array.isArray(values)) {
+    for (let i = 0; i < values.length; i++) {
+      writableEnum(codec, values[i], owner, field, i);
+    }
+  }
+
+  return values;
 }
 
 /** Returns the value of a required field, throwing if it is absent. */

@@ -14,6 +14,16 @@ export const Color = {
 } as const;
 export type Color = (typeof Color)[keyof typeof Color];
 
+/**
+ * Exhaustive: values it doesn't define are rejected.
+ */
+export const Tone = {
+  Low: -1,
+  Mid: 0,
+  High: 1,
+} as const;
+export type Tone = (typeof Tone)[keyof typeof Tone];
+
 export const Wide = {
   Min: -9223372036854775808n,
   Zero: 0n,
@@ -27,23 +37,26 @@ export interface Point {
   x: number;
   flag: boolean;
   color: Color;
+  tone: Tone;
 }
 
 export interface PointInit {
   x?: number | undefined;
   flag?: boolean | undefined;
   color?: Color | undefined;
+  tone?: Tone | undefined;
 }
 
 /**
  * A point.
  */
 export const Point = {
-  create($init?: { x?: number | undefined; flag?: boolean | undefined; color?: Color | undefined; }): Point {
+  create($init?: { x?: number | undefined; flag?: boolean | undefined; color?: Color | undefined; tone?: Tone | undefined; }): Point {
     return {
       x: $init?.x ?? 0,
       flag: $init?.flag ?? false,
       color: $init?.color ?? Color.Red,
+      tone: $init?.tone ?? Tone.Mid,
     };
   },
   equals($a: Point, $b: Point): boolean {
@@ -51,6 +64,7 @@ export const Point = {
       $bq.equalNumbers($a.x, $b.x)
       && $a.flag === $b.flag
       && $a.color === $b.color
+      && $a.tone === $b.tone
     );
   },
 };
@@ -190,6 +204,9 @@ export interface Drawing {
   blob: $bq.Bytes;
   parts: (Shape | undefined)[];
   subtitle: string;
+  tone: Tone;
+  optionalTone?: Tone | undefined;
+  tones?: Tone[] | undefined;
 }
 
 /**
@@ -222,13 +239,16 @@ export interface DrawingInit {
   blob?: $bq.Bytes | undefined;
   parts?: readonly (ShapeInit | undefined)[] | undefined;
   subtitle?: string | undefined;
+  tone?: Tone | undefined;
+  optionalTone?: Tone | undefined;
+  tones?: readonly Tone[] | undefined;
 }
 
 /**
  * Every field kind.
  */
 export const Drawing = {
-  create($init: { title: string; scale?: number | undefined; layer?: number | undefined; color?: Color | undefined; wide?: Wide | undefined; nanDefault?: number | undefined; origin?: Point | undefined; bounds: Box; label?: Label | undefined; shape?: Shape | undefined; requiredShape: Shape; weights?: number[] | undefined; colors?: Color[] | undefined; bytes?: $bq.Bytes | undefined; names?: string[] | undefined; points?: Point[] | undefined; labels: Label[]; shapes?: (Shape | undefined)[] | undefined; strict?: Strict | undefined; stricts?: Strict[] | undefined; visible?: boolean | undefined; big?: bigint | undefined; tags?: string[] | undefined; blob?: $bq.Bytes | undefined; parts?: (Shape | undefined)[] | undefined; subtitle?: string | undefined; }): Drawing {
+  create($init: { title: string; scale?: number | undefined; layer?: number | undefined; color?: Color | undefined; wide?: Wide | undefined; nanDefault?: number | undefined; origin?: Point | undefined; bounds: Box; label?: Label | undefined; shape?: Shape | undefined; requiredShape: Shape; weights?: number[] | undefined; colors?: Color[] | undefined; bytes?: $bq.Bytes | undefined; names?: string[] | undefined; points?: Point[] | undefined; labels: Label[]; shapes?: (Shape | undefined)[] | undefined; strict?: Strict | undefined; stricts?: Strict[] | undefined; visible?: boolean | undefined; big?: bigint | undefined; tags?: string[] | undefined; blob?: $bq.Bytes | undefined; parts?: (Shape | undefined)[] | undefined; subtitle?: string | undefined; tone?: Tone | undefined; optionalTone?: Tone | undefined; tones?: Tone[] | undefined; }): Drawing {
     return {
       title: $init.title,
       scale: $init.scale ?? 1.5,
@@ -256,6 +276,9 @@ export const Drawing = {
       blob: $init.blob ?? $bq.emptyBytes(),
       parts: $init.parts ?? [],
       subtitle: $init.subtitle ?? "Untitled \"draft\"\t\u2028\u202e",
+      tone: $init.tone ?? Tone.High,
+      optionalTone: $init.optionalTone,
+      tones: $init.tones,
     };
   },
   write($value: DrawingInit, $options?: $bq.WriteOptions): $bq.OwnedBytes {
@@ -365,6 +388,8 @@ export const Empty = {
 
 // The codecs that write and parse the declarations above. They aren't part of the API.
 
+export const $c_Tone: $bq.EnumCodec = $bq.enumCodec([-1, 0, 1]);
+
 export const $c_Point: $bq.StructCodec<Point, PointInit> = {
   name: "Sample.Geometry.Point",
   size: 16,
@@ -373,12 +398,14 @@ export const $c_Point: $bq.StructCodec<Point, PointInit> = {
     $bq.writeStructField($view, $bq.Float64, $offset, $value.x, $owner, $field + ".x");
     $bq.writeStructField($view, $bq.Bool, $offset + 8, $value.flag, $owner, $field + ".flag");
     $bq.writeStructField($view, $bq.Uint8, $offset + 9, $value.color, $owner, $field + ".color");
+    $bq.writeStructField($view, $bq.Int16, $offset + 10, $bq.writableEnum($c_Tone, $value.tone, $owner, $field + ".tone"), $owner, $field + ".tone");
   },
   read($view: $bq.View, $offset: number): Point {
     return {
       x: $bq.cast<number>($bq.readStructField($view, $bq.Float64, $offset)),
       flag: $bq.cast<boolean>($bq.readStructField($view, $bq.Bool, $offset + 8)),
       color: $bq.cast<Color>($bq.readStructField($view, $bq.Uint8, $offset + 9)),
+      tone: $bq.readEnum<Tone>($c_Tone, $bq.readStructField($view, $bq.Int16, $offset + 10), "Sample.Geometry.Point", "tone"),
     };
   },
 };
@@ -487,7 +514,8 @@ export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
     const $o28 = $writer.writeBytes($bq.unlessEmptyBytes($value.blob), "Sample.Geometry.Drawing", "blob");
     const $u30 = $writer.writeUnionVector($c_Shape, $bq.unlessEmptyArray($value.parts), "Sample.Geometry.Drawing", "parts");
     const $o31 = $writer.writeString($value.subtitle, "Sample.Geometry.Drawing", "subtitle", "Untitled \"draft\"\t\u2028\u202e");
-    $writer.startTable(32);
+    const $o34 = $writer.writeScalarVector($bq.Int16, $bq.writableEnumVector($c_Tone, $value.tones, "Sample.Geometry.Drawing", "tones"), "Sample.Geometry.Drawing", "tones");
+    $writer.startTable(35);
     $writer.addScalarField(1, $bq.Float64, $value.scale, 1.5, "Sample.Geometry.Drawing", "scale");
     $writer.addScalarField(4, $bq.Int64, $value.wide, 0n, "Sample.Geometry.Drawing", "wide");
     $writer.addStruct(6, $c_Point, $value.origin, "Sample.Geometry.Drawing", "origin");
@@ -515,6 +543,9 @@ export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
     $writer.addOffset(29, $u30[0]);
     $writer.addOffset(30, $u30[1]);
     $writer.addOffset(31, $o31);
+    $writer.addOffset(34, $o34);
+    $writer.addScalarField(32, $bq.Int16, $bq.writableEnum($c_Tone, $value.tone, "Sample.Geometry.Drawing", "tone"), 1, "Sample.Geometry.Drawing", "tone");
+    $writer.addOptionalScalarField(33, $bq.Int16, $bq.writableEnum($c_Tone, $value.optionalTone, "Sample.Geometry.Drawing", "optional_tone"), "Sample.Geometry.Drawing", "optional_tone");
     $writer.addScalarField(3, $bq.Uint8, $value.color, 3, "Sample.Geometry.Drawing", "color");
     $writer.addUnionType(9, $u10[0]);
     $writer.addUnionType(11, $u12[0]);
@@ -550,6 +581,9 @@ export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
       blob: $bq.emptyBytes(),
       parts: [],
       subtitle: "Untitled \"draft\"\t\u2028\u202e",
+      tone: Tone.High,
+      optionalTone: undefined,
+      tones: undefined,
     });
   },
   fill($reader: $bq.Reader, $table: number, $value: Drawing): void {
@@ -603,6 +637,12 @@ export const $c_Drawing: $bq.TableCodec<Drawing, DrawingInit> = {
     $value.parts = $reader.readUnionVector($c_Shape, $table, 30) ?? [];
     $p = $reader.field($table, 31);
     if ($p !== 0) $value.subtitle = $reader.readString($p);
+    $p = $reader.field($table, 32);
+    if ($p !== 0) $value.tone = $bq.readEnum<Tone>($c_Tone, $reader.readScalar($bq.Int16, $p), "Sample.Geometry.Drawing", "tone");
+    $p = $reader.field($table, 33);
+    if ($p !== 0) $value.optionalTone = $bq.readEnum<Tone>($c_Tone, $reader.readScalar($bq.Int16, $p), "Sample.Geometry.Drawing", "optional_tone");
+    $p = $reader.field($table, 34);
+    if ($p !== 0) $value.tones = $bq.readEnumVector<Tone>($c_Tone, $reader.readScalarVector<Tone>($bq.Int16, $p), "Sample.Geometry.Drawing", "tones");
   },
 };
 

@@ -87,7 +87,7 @@ internal static class StructEmitter
         );
         foreach (var field in model.Fields)
         {
-            var target = $"value.{field.Name}";
+            var target = EnumChecks.Write(field.Type, $"value.{field.Name}", model.SchemaFullName, field.SchemaName);
             writer.Line(WriteStatement(field.Type, field.Offset, target));
         }
 
@@ -120,7 +120,13 @@ internal static class StructEmitter
         writer.OpenBlock($"return new {fullType}");
         foreach (var field in model.Fields)
         {
-            writer.Line($"{field.Name} = {ReadExpression(field.Type, field.Offset)},");
+            var read = EnumChecks.Read(
+                field.Type,
+                ReadExpression(field.Type, field.Offset),
+                model.SchemaFullName,
+                field.SchemaName
+            );
+            writer.Line($"{field.Name} = {read},");
         }
 
         writer.CloseBlock(";");

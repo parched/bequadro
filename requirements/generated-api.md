@@ -59,6 +59,7 @@ Acceptance criteria:
 
 - `enum Color : ubyte { Red, Green = 3 }` generates `public enum Color : byte { Red = 0, Green = 3 }`, with every value written explicitly.
 - Underlying types map as `byte → sbyte`, `ubyte → byte`, `short → short`, `ushort → ushort`, `int → int`, `uint → uint`, `long → long` and `ulong → ulong`, and likewise for the sized aliases.
+- An enum declared with `bequadro_exhaustive` (SCH-007) generates the same `enum`. A C# enum can hold any value of its underlying type, so the serializer checks each value it reads or writes (SER-004, SER-009).
 
 ## API-004 Structs
 

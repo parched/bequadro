@@ -21,7 +21,7 @@ Design decisions:
 Acceptance criteria:
 
 - The output directory is a package. Namespace `a.b.c` is the package `a/b/c/__init__.py` under it. The root namespace's declarations are in the module `bequadro_root.py`, and the output directory's own `__init__.py` re-exports them, so they are imported from the package itself. Every package on the way gets an `__init__.py`, so intermediate namespaces are importable even when they have no declarations. Namespace segments are used as written.
-- The runtime is the module `bequadro.py` in the output directory (CLI-006). It exports the public runtime API: `write`, `parse` (PY-011), the error classes, `Table`, `Struct`, `IntEnum` and `UnionUnknown`.
+- The runtime is the module `bequadro.py` in the output directory (CLI-006). It exports the public runtime API: `write`, `parse` (PY-011), the error classes, `Table`, `Struct`, `IntEnum`, `ExhaustiveIntEnum` and `UnionUnknown`.
 - The module `bequadro_schema.py` in the output directory holds the schema set's fingerprint as `FINGERPRINT` (SER-015).
 - Each namespace module has a type stub next to it (PY-012), unless `--no-stubs` is given.
 - Generated modules import the runtime and each other only with relative imports, so the output directory can be placed in any package. With `--out src/app/schema`, namespace `MyGame` is imported as `app.schema.MyGame`.
@@ -137,6 +137,7 @@ Acceptance criteria:
 - Parsing a value the schema doesn't define is not an error (SER-009). It returns an instance of the enum class with that value, which equals the raw `int` but isn't one of the class's members. Code that matches on an enum should have a `case _` branch for values added by newer schemas.
 - Such an instance's `name` is its value in decimal, a `str` as `enum` declares it: `Color(9).name` is `"9"`, its `repr` is `<Color.9: 9>`, and `str` and `format` give `9`, as for members.
 - Writing accepts any `int` within the underlying type's range for an enum field.
+- An enum declared with `bequadro_exhaustive` (SCH-007) derives from the runtime's `ExhaustiveIntEnum` instead, a subclass of `enum.IntEnum` that, like any enum, raises `ValueError` for a value it doesn't define: `Level(2)`. Parsing such a value raises `FlatBufferDataError`, and writing one, as an `int` or otherwise, raises `FlatBufferWriteError` (SER-004, SER-009).
 
 Design decisions:
 

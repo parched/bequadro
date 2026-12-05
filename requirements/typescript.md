@@ -143,6 +143,7 @@ Acceptance criteria:
 
 - Every value is written explicitly. Enums with a 64-bit underlying type (`long`, `ulong`) use `bigint` literals, such as `{ Big: 0n }`.
 - Parsing a value the schema doesn't define is not an error (SER-009). The raw number, or `bigint`, is returned, even though the static type `Color` doesn't include it. Code that switches on an enum should have a `default` branch for values added by newer schemas.
+- For an enum declared with `bequadro_exhaustive` (SCH-007), parsing such a value throws `FlatBufferDataError`, and writing one throws `FlatBufferWriteError` (SER-004, SER-009), so the static type holds every value a parse returns, and a `switch` over every member needs no `default` branch. The module also exports the codec `$c_Color`, holding the enum's values, which the codecs of the declarations that use it check values against.
 
 Design decisions:
 

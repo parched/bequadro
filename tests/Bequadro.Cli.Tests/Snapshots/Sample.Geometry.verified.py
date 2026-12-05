@@ -15,6 +15,14 @@ class Color(_bq.IntEnum):
     """Green <is> & "quoted" */ closed."""
 
 
+class Tone(_bq.ExhaustiveIntEnum):
+    """Exhaustive: values it doesn't define are rejected."""
+
+    Low = -1
+    Mid = 0
+    High = 1
+
+
 class Wide(_bq.IntEnum):
     Min = -9223372036854775808
     Zero = 0
@@ -28,6 +36,7 @@ class Point(_bq.Struct):
     x: float = 0.0
     flag: bool = False
     color: Color = Color.Red
+    tone: Tone = Tone.Mid
 
     def __eq__(_bq_self, _bq_other: object) -> bool:
         if not isinstance(_bq_other, Point):
@@ -36,6 +45,7 @@ class Point(_bq.Struct):
             _bq.equal_floats(_bq_self.x, _bq_other.x)
             and _bq_self.flag == _bq_other.flag
             and _bq_self.color == _bq_other.color
+            and _bq_self.tone == _bq_other.tone
         )
 
     __hash__ = None  # type: ignore[assignment]
@@ -98,6 +108,9 @@ class Drawing(_bq.Table):
     blob: bytearray = _bq.field(default_factory=bytearray)
     parts: list[Shape | None] = _bq.field(default_factory=lambda: [])
     subtitle: str = "Untitled \"draft\"\t\u2028\u202e"
+    tone: Tone = Tone.High
+    optional_tone: Tone | None = None
+    tones: list[Tone] | None = None
 
 
 @_bq.final
@@ -153,46 +166,48 @@ type Strict = Label | Point | Box
 # The codecs that write and parse the declarations above. They aren't part of the API.
 
 
-_bq_layout_Point_2_0 = _bq.layout("d?B")
+_bq_layout_Point_3_0 = _bq.layout("d?Bh")
 
 
-def _bq_write_Point_2(_bq_data: bytearray, _bq_p: int, _bq_v: Point, _bq_owner: str, _bq_name: str) -> None:
-    _bq_layout_Point_2_0.pack_into(
+def _bq_write_Point_3(_bq_data: bytearray, _bq_p: int, _bq_v: Point, _bq_owner: str, _bq_name: str) -> None:
+    _bq_layout_Point_3_0.pack_into(
         _bq_data,
         _bq_p,
         _bq.check(_bq.FLOAT64, _bq_v.x, _bq_owner, _bq_name + ".x"),
         _bq.check(_bq.BOOL, _bq_v.flag, _bq_owner, _bq_name + ".flag"),
         _bq.check(_bq.UINT8, _bq_v.color, _bq_owner, _bq_name + ".color"),
+        _bq.check_enum(Tone, _bq.INT16, _bq_v.tone, _bq_owner, _bq_name + ".tone"),
     )
 
 
-def _bq_read_Point_2(_bq_data: memoryview, _bq_p: int) -> Point:
-    _bq_u0 = _bq_layout_Point_2_0.unpack_from(_bq_data, _bq_p)
+def _bq_read_Point_3(_bq_data: memoryview, _bq_p: int) -> Point:
+    _bq_u0 = _bq_layout_Point_3_0.unpack_from(_bq_data, _bq_p)
     return Point(
         x=_bq_u0[0],
         flag=_bq_u0[1],
         color=Color(_bq_u0[2]),
+        tone=_bq.read_enum(Tone, _bq_u0[3], "Sample.Geometry.Point", "tone"),
     )
 
 
-Point.__bequadro__ = _bq.StructCodec("Sample.Geometry.Point", Point, 16, 8, _bq_write_Point_2, _bq_read_Point_2)
+Point.__bequadro__ = _bq.StructCodec("Sample.Geometry.Point", Point, 16, 8, _bq_write_Point_3, _bq_read_Point_3)
 
 
-_bq_layout_Box_3_0 = _bq.layout("i")
+_bq_layout_Box_4_0 = _bq.layout("i")
 
 
-def _bq_write_Box_3(_bq_data: bytearray, _bq_p: int, _bq_v: Box, _bq_owner: str, _bq_name: str) -> None:
+def _bq_write_Box_4(_bq_data: bytearray, _bq_p: int, _bq_v: Box, _bq_owner: str, _bq_name: str) -> None:
     _bq.write_nested_struct(Point.__bequadro__, _bq_data, _bq_p, _bq_v.min, _bq_owner, _bq_name + ".min")
     _bq.write_nested_struct(Point.__bequadro__, _bq_data, _bq_p + 16, _bq_v.max, _bq_owner, _bq_name + ".max")
-    _bq_layout_Box_3_0.pack_into(
+    _bq_layout_Box_4_0.pack_into(
         _bq_data,
         _bq_p + 32,
         _bq.check(_bq.INT32, _bq_v.id, _bq_owner, _bq_name + ".id"),
     )
 
 
-def _bq_read_Box_3(_bq_data: memoryview, _bq_p: int) -> Box:
-    _bq_u0 = _bq_layout_Box_3_0.unpack_from(_bq_data, _bq_p + 32)
+def _bq_read_Box_4(_bq_data: memoryview, _bq_p: int) -> Box:
+    _bq_u0 = _bq_layout_Box_4_0.unpack_from(_bq_data, _bq_p + 32)
     return Box(
         min=Point.__bequadro__.read(_bq_data, _bq_p),
         max=Point.__bequadro__.read(_bq_data, _bq_p + 16),
@@ -200,10 +215,10 @@ def _bq_read_Box_3(_bq_data: memoryview, _bq_p: int) -> Box:
     )
 
 
-Box.__bequadro__ = _bq.StructCodec("Sample.Geometry.Box", Box, 40, 8, _bq_write_Box_3, _bq_read_Box_3)
+Box.__bequadro__ = _bq.StructCodec("Sample.Geometry.Box", Box, 40, 8, _bq_write_Box_4, _bq_read_Box_4)
 
 
-def _bq_write_Label_4(_bq_w: _bq.Writer, _bq_v: Label) -> int:
+def _bq_write_Label_5(_bq_w: _bq.Writer, _bq_v: Label) -> int:
     _bq_f0 = _bq_v.text
     _bq_o0 = 0 if _bq_f0 is None else _bq_w.write_string(_bq_f0, "Sample.Geometry.Label", "text")
     _bq_w.start_table(1)
@@ -212,15 +227,15 @@ def _bq_write_Label_4(_bq_w: _bq.Writer, _bq_v: Label) -> int:
     return _bq_w.end_table("Sample.Geometry.Label")
 
 
-def _bq_fill_Label_4(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Label) -> None:
+def _bq_fill_Label_5(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Label) -> None:
     _bq_p = _bq_r.field(_bq_t, 0)
     _bq_o.text = None if _bq_p == 0 else _bq_r.read_string(_bq_p)
 
 
-Label.__bequadro__ = _bq.TableCodec("Sample.Geometry.Label", Label, _bq_write_Label_4, _bq_fill_Label_4)
+Label.__bequadro__ = _bq.TableCodec("Sample.Geometry.Label", Label, _bq_write_Label_5, _bq_fill_Label_5)
 
 
-def _bq_write_Drawing_7(_bq_w: _bq.Writer, _bq_v: Drawing) -> int:
+def _bq_write_Drawing_8(_bq_w: _bq.Writer, _bq_v: Drawing) -> int:
     _bq_f0 = _bq.required(_bq_v.title, "Sample.Geometry.Drawing", "title")
     _bq_o0 = _bq_w.write_string(_bq_f0, "Sample.Geometry.Drawing", "title")
     _bq_f8 = _bq_v.label
@@ -255,7 +270,9 @@ def _bq_write_Drawing_7(_bq_w: _bq.Writer, _bq_v: Drawing) -> int:
     _bq_o30 = (0, 0) if _bq.is_empty(_bq_f30) else _bq_w.write_union_vector(__bequadro__["Shape"], _bq_f30, "Sample.Geometry.Drawing", "parts")
     _bq_f31 = _bq_v.subtitle
     _bq_o31 = 0 if _bq_f31 == "Untitled \"draft\"\t\u2028\u202e" else _bq_w.write_string(_bq_f31, "Sample.Geometry.Drawing", "subtitle")
-    _bq_w.start_table(32)
+    _bq_f34 = _bq_v.tones
+    _bq_o34 = 0 if _bq_f34 is None else _bq_w.write_scalar_vector(_bq.INT16, _bq.check_enum_vector(Tone, _bq.INT16, _bq_f34, "Sample.Geometry.Drawing", "tones"), "Sample.Geometry.Drawing", "tones")
+    _bq_w.start_table(35)
     _bq_c1 = _bq.check(_bq.FLOAT64, _bq_v.scale, "Sample.Geometry.Drawing", "scale")
     if _bq_c1 != 1.5:
         _bq_w.add_scalar(1, _bq.FLOAT64, _bq_c1)
@@ -313,6 +330,14 @@ def _bq_write_Drawing_7(_bq_w: _bq.Writer, _bq_v: Drawing) -> int:
         _bq_w.add_offset(30, _bq_o30[1])
     if _bq_o31 != 0:
         _bq_w.add_offset(31, _bq_o31)
+    if _bq_o34 != 0:
+        _bq_w.add_offset(34, _bq_o34)
+    _bq_c32 = _bq.check_enum(Tone, _bq.INT16, _bq_v.tone, "Sample.Geometry.Drawing", "tone")
+    if _bq_c32 != 1:
+        _bq_w.add_scalar(32, _bq.INT16, _bq_c32)
+    _bq_s33 = _bq_v.optional_tone
+    if _bq_s33 is not None:
+        _bq_w.add_scalar(33, _bq.INT16, _bq.check_enum(Tone, _bq.INT16, _bq_s33, "Sample.Geometry.Drawing", "optional_tone"))
     _bq_c3 = _bq.check(_bq.UINT8, _bq_v.color, "Sample.Geometry.Drawing", "color")
     if _bq_c3 != 3:
         _bq_w.add_scalar(3, _bq.UINT8, _bq_c3)
@@ -328,7 +353,7 @@ def _bq_write_Drawing_7(_bq_w: _bq.Writer, _bq_v: Drawing) -> int:
     return _bq_w.end_table("Sample.Geometry.Drawing")
 
 
-def _bq_fill_Drawing_7(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Drawing) -> None:
+def _bq_fill_Drawing_8(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Drawing) -> None:
     _bq_p = _bq_r.field(_bq_t, 0)
     if _bq_p == 0:
         raise _bq_r.missing_required_field("Sample.Geometry.Drawing", "title")
@@ -398,12 +423,18 @@ def _bq_fill_Drawing_7(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Drawing) -> None:
     _bq_o.parts = [] if _bq_t30 == 0 or _bq_p == 0 else _bq_r.read_union_vector(__bequadro__["Shape"], _bq_t30, _bq_p)
     _bq_p = _bq_r.field(_bq_t, 31)
     _bq_o.subtitle = "Untitled \"draft\"\t\u2028\u202e" if _bq_p == 0 else _bq_r.read_string(_bq_p)
+    _bq_p = _bq_r.field(_bq_t, 32)
+    _bq_o.tone = Tone.High if _bq_p == 0 else _bq.read_enum(Tone, _bq_r.read_scalar(_bq.INT16, _bq_p), "Sample.Geometry.Drawing", "tone")
+    _bq_p = _bq_r.field(_bq_t, 33)
+    _bq_o.optional_tone = None if _bq_p == 0 else _bq.read_enum(Tone, _bq_r.read_scalar(_bq.INT16, _bq_p), "Sample.Geometry.Drawing", "optional_tone")
+    _bq_p = _bq_r.field(_bq_t, 34)
+    _bq_o.tones = None if _bq_p == 0 else _bq.read_enum_vector(Tone, _bq_r.read_scalar_vector(_bq.INT16, _bq_p), "Sample.Geometry.Drawing", "tones")
 
 
-Drawing.__bequadro__ = _bq.TableCodec("Sample.Geometry.Drawing", Drawing, _bq_write_Drawing_7, _bq_fill_Drawing_7)
+Drawing.__bequadro__ = _bq.TableCodec("Sample.Geometry.Drawing", Drawing, _bq_write_Drawing_8, _bq_fill_Drawing_8)
 
 
-def _bq_write_Measure_8(_bq_w: _bq.Writer, _bq_v: Measure) -> int:
+def _bq_write_Measure_9(_bq_w: _bq.Writer, _bq_v: Measure) -> int:
     _bq_f0 = _bq.required(_bq_v.name, "Sample.Geometry.Measure", "name")
     _bq_o0 = _bq_w.write_string(_bq_f0, "Sample.Geometry.Measure", "name")
     _bq_f4 = _bq_v.label
@@ -451,7 +482,7 @@ def _bq_write_Measure_8(_bq_w: _bq.Writer, _bq_v: Measure) -> int:
     return _bq_w.end_table("Sample.Geometry.Measure")
 
 
-def _bq_fill_Measure_8(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Measure) -> None:
+def _bq_fill_Measure_9(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Measure) -> None:
     _bq_p = _bq_r.field(_bq_t, 0)
     if _bq_p == 0:
         raise _bq_r.missing_required_field("Sample.Geometry.Measure", "name")
@@ -480,22 +511,22 @@ def _bq_fill_Measure_8(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Measure) -> None:
     _bq_o.unit = "" if _bq_p == 0 else _bq_r.read_string(_bq_p)
 
 
-Measure.__bequadro__ = _bq.TableCodec("Sample.Geometry.Measure", Measure, _bq_write_Measure_8, _bq_fill_Measure_8, value_equality=True)
+Measure.__bequadro__ = _bq.TableCodec("Sample.Geometry.Measure", Measure, _bq_write_Measure_9, _bq_fill_Measure_9, value_equality=True)
 
 
-def _bq_write_Empty_9(_bq_w: _bq.Writer, _bq_v: Empty) -> int:
+def _bq_write_Empty_10(_bq_w: _bq.Writer, _bq_v: Empty) -> int:
     _bq_w.start_table(0)
     return _bq_w.end_table("Sample.Geometry.Empty")
 
 
-def _bq_fill_Empty_9(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Empty) -> None:
+def _bq_fill_Empty_10(_bq_r: _bq.Reader, _bq_t: int, _bq_o: Empty) -> None:
     pass
 
 
-Empty.__bequadro__ = _bq.TableCodec("Sample.Geometry.Empty", Empty, _bq_write_Empty_9, _bq_fill_Empty_9)
+Empty.__bequadro__ = _bq.TableCodec("Sample.Geometry.Empty", Empty, _bq_write_Empty_10, _bq_fill_Empty_10)
 
 
-def _bq_write_Shape_15(_bq_w: _bq.Writer, _bq_v: object) -> tuple[int, int]:
+def _bq_write_Shape_17(_bq_w: _bq.Writer, _bq_v: object) -> tuple[int, int]:
     if _bq_v is None:
         return (0, 0)
     _bq_c = _bq_v.__class__
@@ -506,7 +537,7 @@ def _bq_write_Shape_15(_bq_w: _bq.Writer, _bq_v: object) -> tuple[int, int]:
     return _bq.unwritable_union("Sample.Geometry.Shape", _bq_v)
 
 
-def _bq_read_Shape_15(_bq_r: _bq.Reader, _bq_d: int, _bq_p: int) -> Shape | None:
+def _bq_read_Shape_17(_bq_r: _bq.Reader, _bq_d: int, _bq_p: int) -> Shape | None:
     if _bq_d == 0:
         return None
     if _bq_d == 1:
@@ -518,7 +549,7 @@ def _bq_read_Shape_15(_bq_r: _bq.Reader, _bq_d: int, _bq_p: int) -> Shape | None
     return _bq.UnionUnknown(discriminator=_bq_d)
 
 
-def _bq_write_Strict_16(_bq_w: _bq.Writer, _bq_v: object) -> tuple[int, int]:
+def _bq_write_Strict_18(_bq_w: _bq.Writer, _bq_v: object) -> tuple[int, int]:
     if _bq_v is None:
         raise _bq.union_has_no_value("Sample.Geometry.Strict")
     _bq_c = _bq_v.__class__
@@ -531,7 +562,7 @@ def _bq_write_Strict_16(_bq_w: _bq.Writer, _bq_v: object) -> tuple[int, int]:
     return _bq.unwritable_union("Sample.Geometry.Strict", _bq_v)
 
 
-def _bq_read_Strict_16(_bq_r: _bq.Reader, _bq_d: int, _bq_p: int) -> Strict | None:
+def _bq_read_Strict_18(_bq_r: _bq.Reader, _bq_d: int, _bq_p: int) -> Strict | None:
     if _bq_d == 0:
         raise _bq_r.union_none_not_allowed("Sample.Geometry.Strict")
     if _bq_d == 1:
@@ -547,6 +578,6 @@ def _bq_read_Strict_16(_bq_r: _bq.Reader, _bq_d: int, _bq_p: int) -> Strict | No
 
 
 __bequadro__: dict[str, _bq.UnionCodec] = {
-    "Shape": _bq.UnionCodec("Sample.Geometry.Shape", _bq_write_Shape_15, _bq_read_Shape_15),
-    "Strict": _bq.UnionCodec("Sample.Geometry.Strict", _bq_write_Strict_16, _bq_read_Strict_16),
+    "Shape": _bq.UnionCodec("Sample.Geometry.Shape", _bq_write_Shape_17, _bq_read_Shape_17),
+    "Strict": _bq.UnionCodec("Sample.Geometry.Strict", _bq_write_Strict_18, _bq_read_Strict_18),
 }

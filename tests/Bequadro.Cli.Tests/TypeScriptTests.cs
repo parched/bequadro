@@ -22,6 +22,9 @@ public sealed class TypeScriptTests : IDisposable
             Green = 3,
         }
 
+        /// Exhaustive: values it doesn't define are rejected.
+        enum Tone : short (bequadro_exhaustive) { Low = -1, Mid, High }
+
         enum Wide : long { Min = -9223372036854775808, Zero = 0 }
 
         /// A point.
@@ -30,6 +33,7 @@ public sealed class TypeScriptTests : IDisposable
             x: double;
             flag: bool;
             color: Color;
+            tone: Tone;
         }
 
         struct Box
@@ -88,6 +92,9 @@ public sealed class TypeScriptTests : IDisposable
             blob: [ubyte] = [];
             parts: [Shape] = [];
             subtitle: string = "Untitled \"draft\"\t\u2028\u202e";
+            tone: Tone = High;
+            optional_tone: Tone = null;
+            tones: [Tone];
         }
 
         /// Value equality.

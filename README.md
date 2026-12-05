@@ -127,6 +127,7 @@ Strings, vectors and structs are written once per reference and parsed as copies
   - a required field is null, or a required union is `NONE`;
   - a union declared with `bequadro_exclude_none` has no value;
   - a union holds an unknown member (`UnionUnknown`), whose data isn't kept when parsing;
+  - an enum declared with `bequadro_exhaustive` holds a value it doesn't define ([Exhaustive Enums](#exhaustive-enums));
   - a vector contains null;
   - the graph contains a cycle. A cycle made only of tables with [value equality](#value-equality) is reported as tables nested too deep, because such tables are written for every reference;
   - tables are nested more than 64 levels deep, which is the most that parsing accepts;
@@ -134,7 +135,7 @@ Strings, vectors and structs are written once per reference and parsed as copies
   - a table's present inline fields would take more than 65,535 bytes, which only very large structs can do.
 - Passing `null` as the value, the destination or a `byte[]` buffer throws `ArgumentNullException`.
 - Messages name tables, fields and unions as the schema does, so they read the same in C#, TypeScript and Python.
-- Parsing throws `InvalidDataException` when the buffer is malformed, tables are nested more than 64 levels deep, a required field is missing, or it would create more tables with [value equality](#value-equality) than one per 4 bytes of buffer ([Untrusted Input](#untrusted-input)). With the strict union attributes, it also throws for an unknown discriminator (`bequadro_exhaustive`) or a `NONE` vector element (`bequadro_exclude_none`).
+- Parsing throws `InvalidDataException` when the buffer is malformed, tables are nested more than 64 levels deep, a required field is missing, or it would create more tables with [value equality](#value-equality) than one per 4 bytes of buffer ([Untrusted Input](#untrusted-input)). With the strict union attributes, it also throws for an unknown discriminator (`bequadro_exhaustive`) or a `NONE` vector element (`bequadro_exclude_none`), and it throws for a value an [exhaustive enum](#exhaustive-enums) doesn't define.
 
 ### Generated C#
 
@@ -374,7 +375,7 @@ function describe(shape: Shape | undefined): string {
 - **Bytes.** `parse` takes any `Uint8Array`, such as a Node `Buffer` from `fs.readFileSync`, and `write` returns a plain `Uint8Array` holding exactly the buffer, over an `ArrayBuffer` of its own. Its type is `Uint8Array<ArrayBuffer>`, so it can be passed to APIs that don't accept a `SharedArrayBuffer`, such as `Blob` and `fetch`, without a cast. A parsed `[ubyte]` is a copy, so the input can be reused.
 - **Errors.** `parse` throws `FlatBufferDataError` and `write` throws `FlatBufferWriteError`, from `bequadro.ts`. Because plain objects aren't type-checked at runtime, `write` also checks each value's type and range, and names the field when one is wrong.
 - **Equality.** Structs and unions, and tables with `bequadro_value_equality`, have an `equals(a, b)` function, with the same rules as C#'s `Equals`. `===` always compares objects by identity.
-- **Enums from newer schemas.** A value the schema doesn't define parses as its number, which the enum's type doesn't include, so give a `switch` on an enum a `default` branch.
+- **Enums from newer schemas.** A value the schema doesn't define parses as its number, which the enum's type doesn't include, so give a `switch` on an enum a `default` branch. An [exhaustive enum](#exhaustive-enums) rejects it instead.
 
 ## Python
 
@@ -413,7 +414,7 @@ def describe(shape: Shape | None) -> str:
 
 - **Classes.** Tables and structs are `@final` dataclasses with `slots=True` and `kw_only=True`, so construction takes keyword arguments and fills in defaults. `required` fields have no default. With `--require-scalars-without-default`, neither do scalars without a default in the schema.
 - **Unions** are plain unions of their member classes, `type Shape = Circle | Polygon | UnionUnknown`, so `match` with class patterns selects members, and `assert_never` makes type checkers check exhaustiveness. `NONE` is `None`.
-- **Types.** Vectors are `list`s (writing takes tuples too), except `[ubyte]`, which is `bytearray` (writing takes any bytes-like object). A vector declared `= []` defaults to an empty one rather than `None`, and a string with a default to its default. Enums are `IntEnum`s; a value from a newer schema parses as an instance that isn't a member, whose `name` is the value, such as `"9"`, so give a `match` a `case _`.
+- **Types.** Vectors are `list`s (writing takes tuples too), except `[ubyte]`, which is `bytearray` (writing takes any bytes-like object). A vector declared `= []` defaults to an empty one rather than `None`, and a string with a default to its default. Enums are `IntEnum`s; a value from a newer schema parses as an instance that isn't a member, whose `name` is the value, such as `"9"`, so give a `match` a `case _`. An [exhaustive enum](#exhaustive-enums) rejects it instead.
 - **Names** are used as written. Names Python can't use get a trailing `_`: keywords (`from_`), declarations named like built-ins (`type_`) or `annotations`, nested namespaces named like built-ins (`a/bytearray_`), and enum values named like `IntEnum` attributes (`name_`, `value_`, `real_`). Enum members such as `__x` and `_x_` become `__x___` and `_x__`. Both can be passed by name to a field of their enum type.
 - **Equality.** Tables compare and hash by identity, so parsed instances can key dictionaries. Structs, and tables with `bequadro_value_equality`, compare by value, with `NaN` equal to `NaN` and `float` fields at 32-bit precision as in C#, and are unhashable, as mutable value types are in Python.
 - **Errors.** `parse` raises `FlatBufferDataError` and `write` raises `FlatBufferWriteError`, both `ValueError`s. `write` checks each value's type and range, and names the field when one is wrong.
@@ -445,7 +446,7 @@ Bequadro supports the parts of the schema language that most schemas use:
 - `required`;
 - `deprecated` on table fields ([Deprecated Fields](#deprecated-fields));
 - user attributes declared with `attribute`;
-- the union attributes `bequadro_exclude_none` and `bequadro_exhaustive` ([Unions](#unions));
+- the union attributes `bequadro_exclude_none` and `bequadro_exhaustive` ([Unions](#unions)), and `bequadro_exhaustive` on enums ([Exhaustive Enums](#exhaustive-enums));
 - the table attribute `bequadro_value_equality` ([Value Equality](#value-equality)).
 
 Anything that would change the wire format but isn't implemented is reported as an error, never silently ignored. That covers `id`, `key`, `bit_flags`, `force_align`, `nested_flatbuffer`, `flexbuffer`, `hash`, `original_order`, `offset64`, `vector64`, fixed-size arrays, strings in unions, `file_identifier` and `rpc_service`.
@@ -492,6 +493,21 @@ These fields are then never absent in the generated API:
 - In Python, `tags` is a `list[str]` that starts as a new empty list in each instance, and `title` is a `str`. Writing `None` raises `FlatBufferWriteError`.
 
 An absent field parses as its default, and a field equal to its default isn't written, the same as a scalar. `[]` is the only default a vector accepts. A string accepts any string literal except `"0"` and `"null"`, which `flatc`'s code generators take as no default (BQ2007). A `required` field can't have a default (BQ2016). `flatc` reads these defaults the same way, but it rejects them when generating some languages, including C#, Python, Go and Java.
+
+### Exhaustive Enums
+
+By default, a value an enum doesn't define parses without error, as FlatBuffers specifies, so that readers tolerate values added by newer schemas: C# keeps the number in the enum, TypeScript returns the number, and Python an `IntEnum` instance that isn't a member. Declare the enum with `bequadro_exhaustive` to reject such values instead:
+
+```fbs
+enum Level : short (bequadro_exhaustive) { Low = -1, Off, High }
+```
+
+- Parsing a value `Level` doesn't define throws `InvalidDataException` in C#, and `FlatBufferDataError` in TypeScript and Python, wherever it appears: a field, a vector or a struct.
+- Writing one throws `InvalidOperationException` in C#, and `FlatBufferWriteError` in TypeScript and Python, so every buffer you write can be parsed.
+- So code that reads a parsed value only sees members, and a TypeScript `switch` or Python `match` over every member needs no fallback branch. A C# `switch` expression still needs one (CS8524), because the C# enum type can hold any number. In Python, `Level` derives from `ExhaustiveIntEnum`, so `Level(2)` raises `ValueError`.
+- A struct field starts as zero, so it can't have an exhaustive enum that doesn't define 0 (BQ2026).
+
+Adding a value to an exhaustive enum breaks readers built from the older schema, which reject buffers that use it, so only declare enums exhaustive when every reader is updated with the schema.
 
 ## Diagnostics
 

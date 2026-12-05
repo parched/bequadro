@@ -80,6 +80,11 @@ internal static class DiagnosticCatalog
             "Deprecated struct field",
             "Field '{0}' of struct '{1}' can't be deprecated: only table fields can"
         ),
+        Create(
+            DiagnosticIds.ExhaustiveEnumWithoutZero,
+            "Exhaustive enum without zero in struct",
+            "Field '{0}' of struct '{1}' can't have type '{2}', because the enum is exhaustive and has no value equal to 0, which a struct field starts as"
+        ),
         Create(DiagnosticIds.UnsupportedFeature, "Unsupported feature", "{0} is not supported by Bequadro"),
         Create(
             DiagnosticIds.AmbiguousUnionMembers,

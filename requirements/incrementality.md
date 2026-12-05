@@ -17,10 +17,12 @@ Acceptance tests (with `GeneratorDriver` step tracking enabled):
 - Introducing an error in one table's field regenerates only that table's source, without the field (DIA-001). The other declarations are still generated, and report `Unchanged`.
 - Changing an MSBuild property (CON-006) re-binds without re-parsing, and regenerates only the declarations whose code it changes. The others report `Unchanged`.
 - Adding or removing `bequadro_value_equality` on a table regenerates only that table, not the tables and unions that refer to it.
+- Adding or removing `bequadro_exhaustive` on an enum regenerates the tables and structs that refer to it, and no other declaration: the C# enum itself doesn't change.
 - Adding a declaration after all the others, or removing the last one, leaves the other outputs `Unchanged`. Adding or removing one before others regenerates only the declarations after it. Either way, the generated sources are the same as a fresh run's.
 
 Design decisions:
 
+- A table tells the runtime that it has value equality through a static member, so the tables that refer to it don't change. A C# enum can't declare members, so the tables and structs that refer to an exhaustive enum check its values themselves, and change with the attribute.
 - Roslyn compares the declarations of one run with the previous run's by position, and has no way to compare them by key, so a declaration added or removed before others makes each later one compare with its former neighbor. Declarations are ordered by file path and then position (NAM-002), so a new declaration costs nothing extra when it comes last: at the end of the file whose path sorts last, or in a new file that sorts last.
 
 ## INC-002 No File System or Environment Access

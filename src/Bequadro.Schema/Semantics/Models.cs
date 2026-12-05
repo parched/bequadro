@@ -43,6 +43,8 @@ internal enum TypeKind
 /// <param name="StructAlignment">The alignment in bytes of a struct.</param>
 /// <param name="UnionAllowsNone">For unions, whether <c>NONE</c> is a valid value (no <c>bequadro_exclude_none</c>).</param>
 /// <param name="TableHasValueEquality">For tables, whether the table has <c>bequadro_value_equality</c>.</param>
+/// <param name="EnumIsExhaustive">For enums, whether the enum has <c>bequadro_exhaustive</c>, so values it doesn't define are
+/// rejected.</param>
 internal sealed record TypeModel(
     TypeKind Kind,
     ScalarKind Scalar = ScalarKind.Bool,
@@ -51,7 +53,8 @@ internal sealed record TypeModel(
     int StructSize = 0,
     int StructAlignment = 0,
     bool UnionAllowsNone = false,
-    bool TableHasValueEquality = false
+    bool TableHasValueEquality = false,
+    bool EnumIsExhaustive = false
 )
 {
     public static readonly TypeModel String = new(TypeKind.String);
@@ -131,12 +134,19 @@ internal sealed record EnumMemberModel(string Name, decimal Value, EquatableArra
     public string? RenamedFrom { get; init; }
 }
 
+/// <param name="Namespace">The schema namespace.</param>
+/// <param name="Name">The enum name.</param>
+/// <param name="Documentation">Documentation lines.</param>
+/// <param name="Underlying">The underlying integer type.</param>
+/// <param name="Members">The values in declaration order.</param>
+/// <param name="IsExhaustive">Whether values the enum doesn't define are rejected: true with <c>bequadro_exhaustive</c>.</param>
 internal sealed record EnumModel(
     string Namespace,
     string Name,
     EquatableArray<string> Documentation,
     ScalarKind Underlying,
-    EquatableArray<EnumMemberModel> Members
+    EquatableArray<EnumMemberModel> Members,
+    bool IsExhaustive
 ) : DeclarationModel(Namespace, Name, Documentation);
 
 /// <param name="Name">The target's name for the field.</param>

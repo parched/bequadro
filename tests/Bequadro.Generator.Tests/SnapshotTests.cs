@@ -18,12 +18,16 @@ public class SnapshotTests
             Green = 3,
         }
 
+        /// Exhaustive: values it doesn't define are rejected.
+        enum Tone : short (bequadro_exhaustive) { Low = -1, Mid, High }
+
         /// A point.
         struct Point (category: "Geometry")
         {
             x: double;
             flag: bool;
             color: Color;
+            tone: Tone;
         }
 
         struct Box
@@ -76,6 +80,9 @@ public class SnapshotTests
             tags: [string] = [];
             parts: [Shape] = [];
             subtitle: string = "Untitled \"draft\"\t\u2028\u202e";
+            tone: Tone = High;
+            optional_tone: Tone = null;
+            tones: [Tone];
         }
 
         /// Value equality.
@@ -96,6 +103,7 @@ public class SnapshotTests
 
     [Theory]
     [InlineData("Sample.Geometry.Color")]
+    [InlineData("Sample.Geometry.Tone")]
     [InlineData("Sample.Geometry.Point")]
     [InlineData("Sample.Geometry.Box")]
     [InlineData("Sample.Geometry.Label")]

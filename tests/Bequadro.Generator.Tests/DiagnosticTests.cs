@@ -80,6 +80,10 @@ public class DiagnosticTests
         "table A {} union U { A } table T { u: U (deprecated); «u_type»: ubyte; }"
     )]
     [InlineData(DiagnosticIds.DeprecatedStructField, "struct S { x: int («deprecated»); }")]
+    [InlineData(
+        DiagnosticIds.ExhaustiveEnumWithoutZero,
+        "enum E : ubyte (bequadro_exhaustive) { A = 1 } struct S { y: int; «x»: E; }"
+    )]
     [InlineData(DiagnosticIds.UnknownType, "table T { x: «Nope» (deprecated); }")]
     [InlineData(DiagnosticIds.InvalidDefault, "table T { x: ubyte = «256» (deprecated); }")]
     [InlineData(DiagnosticIds.InvalidRequired, "table T { «x»: int (required, deprecated); }")]
@@ -107,6 +111,8 @@ public class DiagnosticTests
     [InlineData(DiagnosticIds.InvalidBequadroAttribute, "struct S («bequadro_value_equality») { x: int; }")]
     [InlineData(DiagnosticIds.InvalidBequadroAttribute, "table A {} union U («bequadro_value_equality») { A }")]
     [InlineData(DiagnosticIds.InvalidBequadroAttribute, "enum E : ubyte («bequadro_value_equality») { A }")]
+    [InlineData(DiagnosticIds.InvalidBequadroAttribute, "enum E : ubyte («bequadro_exclude_none») { A }")]
+    [InlineData(DiagnosticIds.InvalidBequadroAttribute, "enum E : ubyte { A («bequadro_exhaustive») }")]
     [InlineData(DiagnosticIds.InvalidBequadroAttribute, "table T { x: int («bequadro_value_equality»); }")]
     [InlineData(DiagnosticIds.InvalidBequadroAttribute, "table T («bequadro_value_equality: \"yes\"») {}")]
     public void Bind_InvalidSchema_ReportsDiagnosticAtMarker(string id, string markedSchema)
@@ -288,6 +294,8 @@ public class DiagnosticTests
         var (bind, diagnostics) = GeneratorHarness.Bind(
             $"{declarations} table A {{}} table V (bequadro_value_equality) {{}}"
                 + " union U (bequadro_exclude_none, bequadro_exhaustive) { A } union D { A }"
+                + " enum X : ubyte (bequadro_exhaustive) { A = 1 } enum O : ubyte { A }"
+                + " table F { x: X = A; xs: [X]; } struct S { o: O; }"
         );
 
         diagnostics.Should().BeEmpty();
@@ -297,6 +305,11 @@ public class DiagnosticTests
         var tables = bind.Declarations.OfType<Bequadro.Schema.Semantics.TableModel>().ToDictionary(t => t.Name);
         tables["V"].HasValueEquality.Should().BeTrue();
         tables["A"].HasValueEquality.Should().BeFalse();
+        // CSharpModels.Prepare clears EnumModel.IsExhaustive, which C# doesn't use, so references carry it
+        tables["F"]
+            .Fields.Select(f => f.Type.EnumIsExhaustive || f.Type.Element?.EnumIsExhaustive == true)
+            .Should()
+            .Equal(true, true);
     }
 
     /// <summary>

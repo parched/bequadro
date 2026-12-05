@@ -8,6 +8,7 @@ import { parse, type TableCodec, Writer } from "../generated/bequadro.ts";
 import * as Defaults from "../generated/Bequadro_/Tests/Defaults.ts";
 import * as Equality from "../generated/Bequadro_/Tests/Equality.ts";
 import * as Evolution from "../generated/Bequadro_/Tests/Evolution.ts";
+import * as Exhaustive from "../generated/Bequadro_/Tests/Exhaustive.ts";
 import * as Kitchen from "../generated/Bequadro_/Tests/Kitchen.ts";
 import * as Limits from "../generated/Bequadro_/Tests/Limits.ts";
 
@@ -36,6 +37,8 @@ const rewrites: Readonly<Record<string, Rewrite>> = {
     Evolution.After.write(Evolution.After.parse(input, { shareStrings }), { shareStrings }),
   "Bequadro.Tests.Defaults.Defaulted": (input, shareStrings) =>
     Defaults.Defaulted.write(Defaults.Defaulted.parse(input, { shareStrings }), { shareStrings }),
+  "Bequadro.Tests.Exhaustive.Gauge": (input, shareStrings) =>
+    Exhaustive.Gauge.write(Exhaustive.Gauge.parse(input, { shareStrings }), { shareStrings }),
 };
 
 const codecs: Readonly<Record<string, TableCodec<unknown, unknown>>> = {
@@ -46,6 +49,7 @@ const codecs: Readonly<Record<string, TableCodec<unknown, unknown>>> = {
   "Bequadro.Tests.Limits.LargestHolder": Limits.$c_LargestHolder,
   "Bequadro.Tests.Evolution.After": Evolution.$c_After,
   "Bequadro.Tests.Defaults.Defaulted": Defaults.$c_Defaulted,
+  "Bequadro.Tests.Exhaustive.Gauge": Exhaustive.$c_Gauge,
 };
 
 /** A fixture as Node reads it: a Buffer, whose slice is a view, unlike a Uint8Array's (TS-008). */

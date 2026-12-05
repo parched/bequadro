@@ -176,6 +176,27 @@ public class IncrementalityTests
         Reasons(result).Should().Equal(IncrementalStepRunReason.Modified, Unchanged, Unchanged);
     }
 
+    [Fact]
+    public void Rerun_ExhaustiveToggledOnEnum_RegeneratesOnlyTheDeclarationsThatCheckIt()
+    {
+        const string before =
+            "namespace N; enum E : ubyte { A } table T { e: E; } struct S { e: E; } table O { x: int; }";
+        var (driver, old, compilation) = RunWith(before);
+
+        driver = driver.ReplaceAdditionalText(
+            old,
+            new GeneratorHarness.InMemoryText(
+                old.Path,
+                before.Replace("enum E : ubyte", "enum E : ubyte (bequadro_exhaustive)")
+            )
+        );
+        var result = driver.RunGenerators(compilation).GetRunResult().Results.Single();
+
+        Reasons(result)
+            .Should()
+            .Equal(Unchanged, IncrementalStepRunReason.Modified, IncrementalStepRunReason.Modified, Unchanged);
+    }
+
     /// <summary>
     /// A declaration added after the others, or the last one removed, leaves the others' outputs unchanged. Roslyn
     /// compares the declarations by position, so adding or removing one before others re-emits those after it. Either

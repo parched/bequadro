@@ -322,6 +322,11 @@ public class RandomSchemaTests
 
         private readonly StringBuilder _text = new();
         private readonly List<string> _enums = [];
+
+        /// <summary>
+        /// The enums a struct field can have: all but the exhaustive ones without 0.
+        /// </summary>
+        private readonly List<string> _structEnums = [];
         private readonly Dictionary<string, List<string>> _enumValues = [];
         private readonly List<string> _structs = [];
         private readonly List<string> _tables = [];
@@ -368,6 +373,7 @@ public class RandomSchemaTests
             var values = DistinctNames(random.Next(1, 5));
             var members = new List<string>();
             int? previous = null;
+            var hasZero = false;
             foreach (var value in values)
             {
                 if (Chance(3))
@@ -378,17 +384,29 @@ public class RandomSchemaTests
                         : random.Next(3);
                     members.Add($"{value} = {number.ToString(CultureInfo.InvariantCulture)}");
                     previous = number;
+                    hasZero |= number == 0;
                 }
                 else
                 {
                     members.Add(value);
                     previous = (previous ?? -1) + 1;
+                    hasZero |= previous == 0;
                 }
             }
 
+            // A struct field can't have an exhaustive enum without 0 (BQ2026), so those are kept from structs
+            var exhaustive = Chance(3);
             Doc();
-            _text.AppendLine(CultureInfo.InvariantCulture, $"enum {name} : {type} {{ {string.Join(", ", members)} }}");
+            _text.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"enum {name} : {type}{(exhaustive ? " (bequadro_exhaustive)" : "")} {{ {string.Join(", ", members)} }}"
+            );
             _enums.Add(name);
+            if (hasZero || !exhaustive)
+            {
+                _structEnums.Add(name);
+            }
+
             _enumValues[name] = values;
         }
 
@@ -405,7 +423,7 @@ public class RandomSchemaTests
             random.Next(4) switch
             {
                 0 when _structs.Count > 0 => Pick(_structs),
-                1 when _enums.Count > 0 => Pick(_enums),
+                1 when _structEnums.Count > 0 => Pick(_structEnums),
                 2 => Pick(FloatTypes),
                 _ => Pick(IntegerTypes.Append("bool").ToArray()),
             };

@@ -53,7 +53,7 @@ internal sealed class TypeScriptModuleEmitter
         foreach (var model in models)
         {
             body.Line();
-            if (model is not EnumModel)
+            if (model is not EnumModel { IsExhaustive: false })
             {
                 codecs.Line();
             }
@@ -62,6 +62,11 @@ internal sealed class TypeScriptModuleEmitter
             {
                 case EnumModel enumModel:
                     EmitEnum(body, enumModel);
+                    if (enumModel.IsExhaustive)
+                    {
+                        EmitEnumCodec(codecs, enumModel);
+                    }
+
                     break;
                 case StructModel structModel:
                     EmitStruct(body, structModel);
@@ -134,6 +139,44 @@ internal sealed class TypeScriptModuleEmitter
         w.Close("} as const;");
         w.Line($"export type {model.Name} = (typeof {model.Name})[keyof typeof {model.Name}];");
     }
+
+    /// <summary>
+    /// The values of an exhaustive enum, which reads and writes of it are checked against (SER-004, SER-009).
+    /// </summary>
+    private void EmitEnumCodec(SourceWriter w, EnumModel model)
+    {
+        _usesRuntime = true;
+        var values = string.Join(", ", model.Members.Select(m => IntegerLiteral(m.Value, model.Underlying)));
+        w.Line($"export const {CodecName(model.Name)}: $bq.EnumCodec = $bq.enumCodec([{values}]);");
+    }
+
+    /// <summary>
+    /// Wraps the read of a field or struct member of an exhaustive enum, or a vector of one, in the check that the enum
+    /// defines it. owner and field are TypeScript expressions.
+    /// </summary>
+    private string CheckedRead(TypeModel type, string read, string owner, string field) =>
+        type switch
+        {
+            { Kind: TypeKind.Enum, EnumIsExhaustive: true } =>
+                $"$bq.readEnum<{FieldType(type, false)}>({CodecRef(type)}, {read}, {owner}, {field})",
+            { Kind: TypeKind.Vector, Element: { Kind: TypeKind.Enum, EnumIsExhaustive: true } element } =>
+                $"$bq.readEnumVector<{FieldType(element, false)}>({CodecRef(element)}, {read}, {owner}, {field})",
+            _ => read,
+        };
+
+    /// <summary>
+    /// Wraps the value to write for a field or struct member of an exhaustive enum, or a vector of one, in the check that
+    /// the enum defines it. owner and field are TypeScript expressions.
+    /// </summary>
+    private string CheckedWrite(TypeModel type, string value, string owner, string field) =>
+        type switch
+        {
+            { Kind: TypeKind.Enum, EnumIsExhaustive: true } =>
+                $"$bq.writableEnum({CodecRef(type)}, {value}, {owner}, {field})",
+            { Kind: TypeKind.Vector, Element: { Kind: TypeKind.Enum, EnumIsExhaustive: true } element } =>
+                $"$bq.writableEnumVector({CodecRef(element)}, {value}, {owner}, {field})",
+            _ => value,
+        };
 
     // Structs (TS-005)
 
@@ -216,7 +259,7 @@ internal sealed class TypeScriptModuleEmitter
             w.Line(
                 field.Type.Kind == TypeKind.Struct
                     ? $"$bq.writeNestedStruct({CodecRef(field.Type)}, $view, {at}, $value.{field.Name}, $owner, $field, {member});"
-                    : $"$bq.writeStructField($view, {KindConstant(field.Type.Scalar)}, {at}, $value.{field.Name}, $owner, $field + {member});"
+                    : $"$bq.writeStructField($view, {KindConstant(field.Type.Scalar)}, {at}, {CheckedWrite(field.Type, $"$value.{field.Name}", "$owner", $"$field + {member}")}, $owner, $field + {member});"
             );
         }
 
@@ -229,7 +272,7 @@ internal sealed class TypeScriptModuleEmitter
             w.Line(
                 field.Type.Kind == TypeKind.Struct
                     ? $"{field.Name}: {CodecRef(field.Type)}.read($view, {at}),"
-                    : $"{field.Name}: $bq.cast<{FieldType(field.Type, false)}>($bq.readStructField($view, {KindConstant(field.Type.Scalar)}, {at})),"
+                    : $"{field.Name}: {CheckedRead(field.Type, field.Type.EnumIsExhaustive ? $"$bq.readStructField($view, {KindConstant(field.Type.Scalar)}, {at})" : $"$bq.cast<{FieldType(field.Type, false)}>($bq.readStructField($view, {KindConstant(field.Type.Scalar)}, {at}))", Literal(model.SchemaFullName), Literal(field.SchemaName))},"
             );
         }
 
@@ -412,7 +455,13 @@ internal sealed class TypeScriptModuleEmitter
                 field.IsRequired ? $"$bq.required($value.{field.Name}, {table}, {fieldName})"
                 : field.HasEmptyDefault ? $"$bq.{unlessEmpty}($value.{field.Name})"
                 : $"$value.{field.Name}";
-            var write = WriteChild(field.Type, value, table, fieldName, field.StringDefault);
+            var write = WriteChild(
+                field.Type,
+                CheckedWrite(field.Type, value, table, fieldName),
+                table,
+                fieldName,
+                field.StringDefault
+            );
             w.Line(
                 (IsPair(field), locals) switch
                 {
@@ -493,7 +542,7 @@ internal sealed class TypeScriptModuleEmitter
     private void EmitAddField(SourceWriter w, TableFieldModel field, int slot, string table, bool locals)
     {
         var fieldName = Literal(field.SchemaName);
-        var value = $"$value.{field.Name}";
+        var value = CheckedWrite(field.Type, $"$value.{field.Name}", table, fieldName);
         switch (field.Type.Kind)
         {
             case TypeKind.Scalar or TypeKind.Enum when field.IsOptionalScalar:
@@ -584,7 +633,7 @@ internal sealed class TypeScriptModuleEmitter
             }
 
             w.Line($"$p = $reader.field($table, {slot});");
-            var read = ReadExpression(field.Type, "$p");
+            var read = CheckedRead(field.Type, ReadExpression(field.Type, "$p"), table, fieldName);
             if (field.IsRequired)
             {
                 w.Line($"if ($p === 0) throw $reader.missingRequiredField({table}, {fieldName});");
@@ -602,6 +651,7 @@ internal sealed class TypeScriptModuleEmitter
     private string ReadExpression(TypeModel type, string position) =>
         type.Kind switch
         {
+            TypeKind.Enum when type.EnumIsExhaustive => $"$reader.readScalar({KindConstant(type.Scalar)}, {position})",
             TypeKind.Scalar or TypeKind.Enum =>
                 $"$bq.cast<{FieldType(type, false)}>($reader.readScalar({KindConstant(type.Scalar)}, {position}))",
             TypeKind.Struct => $"$reader.readStruct({CodecRef(type)}, {position})",

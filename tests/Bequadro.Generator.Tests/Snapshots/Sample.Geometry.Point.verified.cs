@@ -16,11 +16,14 @@ public partial struct Point : global::System.IEquatable<global::Sample.Geometry.
 
     public global::Sample.Geometry.Color Color;
 
+    public global::Sample.Geometry.Tone Tone;
+
     public readonly bool Equals(global::Sample.Geometry.Point other)
     {
         return global::System.Collections.Generic.EqualityComparer<double>.Default.Equals(this.X, other.X)
             && global::System.Collections.Generic.EqualityComparer<bool>.Default.Equals(this.Flag, other.Flag)
-            && global::System.Collections.Generic.EqualityComparer<global::Sample.Geometry.Color>.Default.Equals(this.Color, other.Color);
+            && global::System.Collections.Generic.EqualityComparer<global::Sample.Geometry.Color>.Default.Equals(this.Color, other.Color)
+            && global::System.Collections.Generic.EqualityComparer<global::Sample.Geometry.Tone>.Default.Equals(this.Tone, other.Tone);
     }
 
     public override readonly bool Equals(object? obj) => obj is global::Sample.Geometry.Point other && this.Equals(other);
@@ -31,6 +34,7 @@ public partial struct Point : global::System.IEquatable<global::Sample.Geometry.
         hash.Add(this.X);
         hash.Add(this.Flag);
         hash.Add(this.Color);
+        hash.Add(this.Tone);
         return hash.ToHashCode();
     }
 
@@ -38,7 +42,7 @@ public partial struct Point : global::System.IEquatable<global::Sample.Geometry.
 
     public static bool operator !=(Point left, Point right) => !left.Equals(right);
 
-    public override readonly string ToString() => $"Point {{ X = {this.X}, Flag = {this.Flag}, Color = {this.Color} }}";
+    public override readonly string ToString() => $"Point {{ X = {this.X}, Flag = {this.Flag}, Color = {this.Color}, Tone = {this.Tone} }}";
 
     static int global::Bequadro.Internal.IFlatBufferStruct<global::Sample.Geometry.Point>.Size => 16;
 
@@ -49,6 +53,7 @@ public partial struct Point : global::System.IEquatable<global::Sample.Geometry.
         global::System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(destination.Slice(0), value.X);
         destination[8] = value.Flag ? (byte)1 : (byte)0;
         destination[9] = (byte)value.Color;
+        global::System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(destination.Slice(10), (short)global::Bequadro.Internal.EnumValueChecks.Write(value.Tone, "Sample.Geometry.Point", "tone"));
     }
 
     static global::Sample.Geometry.Point global::Bequadro.Internal.IFlatBufferStruct<global::Sample.Geometry.Point>.Read(global::System.ReadOnlySpan<byte> source)
@@ -58,6 +63,7 @@ public partial struct Point : global::System.IEquatable<global::Sample.Geometry.
             X = global::System.Buffers.Binary.BinaryPrimitives.ReadDoubleLittleEndian(source.Slice(0)),
             Flag = source[8] != 0,
             Color = (global::Sample.Geometry.Color)source[9],
+            Tone = global::Bequadro.Internal.EnumValueChecks.Read((global::Sample.Geometry.Tone)global::System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(source.Slice(10)), "Sample.Geometry.Point", "tone"),
         };
     }
 }

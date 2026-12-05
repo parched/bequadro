@@ -1,0 +1,30 @@
+namespace Bequadro.Tests.Exhaustive;
+
+/// Values the schema doesn't define are rejected when parsing and when writing.
+enum Level : short (bequadro_exhaustive)
+{
+    Low = -1,
+    Off,
+    High = 4,
+}
+
+/// 64-bit, whose values TypeScript holds as bigints.
+enum Mask : ulong (bequadro_exhaustive) { Clear, Full = 18446744073709551615 }
+
+struct Reading
+{
+    level: Level;
+    value: float;
+}
+
+table Gauge
+{
+    level: Level;
+    high: Level = High;
+    optional_level: Level = null;
+    levels: [Level];
+    reading: Reading;
+    readings: [Reading];
+    mask: Mask;
+    masks: [Mask];
+}

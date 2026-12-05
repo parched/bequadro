@@ -149,7 +149,7 @@ internal static class TableEmitter
             .ThenBy(p => p.Slot);
         foreach (var (field, slot, _) in parts)
         {
-            EmitAddField(writer, field, slot);
+            EmitAddField(writer, model, field, slot);
         }
 
         writer.Line($"return writer.EndTable<{fullType}>();");
@@ -173,7 +173,10 @@ internal static class TableEmitter
             source = $"value.{field.Name}";
         }
 
-        var write = WriteChildExpression(field.Type, local);
+        var write = WriteChildExpression(
+            field.Type,
+            EnumChecks.Write(field.Type, local, model.SchemaFullName, field.SchemaName)
+        );
         var resultType = isUnionValue || isUnionVector ? "(byte Type, int Offset)" : "int";
         if (isUnionVector)
         {
@@ -257,16 +260,21 @@ internal static class TableEmitter
     /// Adds the field to the table being written. For a union field, <paramref name="slot"/> selects the part: the
     /// discriminator's slot or the value's.
     /// </summary>
-    private static void EmitAddField(CodeWriter writer, TableFieldModel field, int slot)
+    private static void EmitAddField(CodeWriter writer, TableModel model, TableFieldModel field, int slot)
     {
         var property = $"value.{field.Name}";
+        string Checked(string value) => EnumChecks.Write(field.Type, value, model.SchemaFullName, field.SchemaName);
         switch (field.Type.Kind)
         {
             case TypeKind.Scalar or TypeKind.Enum when field.IsOptionalScalar:
-                writer.Line($"if ({property} is {{ }} scalar{slot}) writer.AddScalar({slot}, scalar{slot});");
+                writer.Line(
+                    $"if ({property} is {{ }} scalar{slot}) writer.AddScalar({slot}, {Checked($"scalar{slot}")});"
+                );
                 break;
             case TypeKind.Scalar or TypeKind.Enum:
-                writer.Line($"if ({NotDefaultCondition(field, property)}) writer.AddScalar({slot}, {property});");
+                writer.Line(
+                    $"if ({NotDefaultCondition(field, property)}) writer.AddScalar({slot}, {Checked(property)});"
+                );
                 break;
             case TypeKind.Struct when field.IsRequired:
                 writer.Line($"writer.AddStruct({slot}, {property});");
@@ -367,7 +375,13 @@ internal static class TableEmitter
         }
 
         writer.Line($"int position{slot} = reader.GetFieldPosition(table, {slot});");
-        EmitAssignment(writer, field, $"position{slot} != 0", ReadExpression(field.Type, $"position{slot}"), missing);
+        var checkedRead = EnumChecks.Read(
+            field.Type,
+            ReadExpression(field.Type, $"position{slot}"),
+            model.SchemaFullName,
+            field.SchemaName
+        );
+        EmitAssignment(writer, field, $"position{slot} != 0", checkedRead, missing);
     }
 
     private static void EmitAssignment(

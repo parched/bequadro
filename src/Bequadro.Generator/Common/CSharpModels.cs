@@ -31,7 +31,8 @@ internal static class CSharpModels
     /// <summary>
     /// Clears what C# emitters don't use from references to other types, so a change to it doesn't regenerate the
     /// declarations that refer to them (INC-001). C# compares a referenced table with its own <c>Equals</c>, so whether
-    /// it has value equality doesn't matter.
+    /// it has value equality doesn't matter. A C# enum is the same whether or not it is exhaustive: the declarations
+    /// that use it check its values.
     /// </summary>
     private static DeclarationModel WithoutUnusedReferenceDetails(DeclarationModel model) =>
         model switch
@@ -44,6 +45,7 @@ internal static class CSharpModels
             {
                 Members = union.Members.Select(m => m with { Type = WithoutUnusedDetails(m.Type) }).ToEquatableArray(),
             },
+            EnumModel enumModel => enumModel with { IsExhaustive = false },
             _ => model,
         };
 
