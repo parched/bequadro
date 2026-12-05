@@ -2,7 +2,7 @@
 
 Runtime behavior of writing and reading buffers.
 
-These requirements are written for the C# runtime. The TypeScript and Python runtimes meet SER-002 to SER-013 too, with the substitutions listed in TS-011 and PY-011, such as their own error types in place of `InvalidDataException` and `InvalidOperationException`. SER-001 is C# only: TS-011 and PY-011 define the entry points of the other languages. SER-015 is about the code every target generates.
+These requirements are written for the C# runtime. The TypeScript, Python and Rust runtimes meet SER-002 to SER-013 too, with the substitutions listed in TS-011, PY-011 and RS-011, such as their own error types in place of `InvalidDataException` and `InvalidOperationException`. SER-001 is C# only: TS-011, PY-011 and RS-011 define the entry points of the other languages. SER-015 is about the code every target generates.
 
 Where a requirement says an error message names a table, field or union, it names it as the schema does: a declaration by its fully qualified schema name, such as `Shapes.Drawing`, and a field or union member by its schema name, such as `required_children`, never by a name a target renamed it to (NAM-002). So a message reads the same in every language.
 
@@ -86,12 +86,12 @@ Design decisions:
 Acceptance criteria:
 
 - Writing equal object graphs (same structure, values and sharing) always produces identical bytes, whatever the thread, process, platform or runtime instance.
-- The C#, TypeScript and Python writers produce identical bytes for equal graphs written with the same `shareStrings` setting. In TypeScript, a scalar left out of an input object (TS-004) counts as equal to its default. There are two exceptions. Python compares a string with its default by code points, so it writes a string that spells a character of the default as a surrogate pair, which C# and TypeScript leave out (PY-011). The other is the bits of NaN values. JavaScript can't control them: it always writes the canonical quiet NaN, whose sign bit differs from .NET's `double.NaN`. Python writes a `double` NaN's bits as they are, but the NaNs Python creates (`math.nan`, `float("nan")`) have the sign bit clear too, and parsing then writing a `float` (32-bit) signalling NaN may make it quiet, depending on the CPython version (PY-011).
+- The C#, TypeScript, Python and Rust writers produce identical bytes for equal graphs written with the same `shareStrings` setting. In TypeScript, a scalar left out of an input object (TS-004) counts as equal to its default. There are two exceptions. Python compares a string with its default by code points, so it writes a string that spells a character of the default as a surrogate pair, which C# and TypeScript leave out (PY-011). The other is the bits of NaN values. JavaScript can't control them: it always writes the canonical quiet NaN, whose sign bit differs from .NET's `double.NaN`. Python writes a `double` NaN's bits as they are, but the NaNs Python creates (`math.nan`, `float("nan")`) have the sign bit clear too, and parsing then writing a `float` (32-bit) signalling NaN may make it quiet, depending on the CPython version (PY-011). Rust writes every NaN's bits as they are, but `f32::NAN` and `f64::NAN` have the sign bit clear too (RS-011).
 - Output never depends on hash codes, the iteration order of hash-based collections, or memory addresses.
 
 Design decisions:
 
-- All three writers implement one layout algorithm (SER-014), so comparing their bytes is a strong cross-language test: interoperability that C# proves against the official runtime carries over to the others.
+- All four writers implement one layout algorithm (SER-014), so comparing their bytes is a strong cross-language test: interoperability that C# proves against the official runtime carries over to the others.
 
 ## SER-006 Optional Scalars
 
@@ -148,7 +148,11 @@ Design decisions:
 Acceptance criteria:
 
 - `Parse` returns a fully materialized object graph that holds no reference to the input buffer. Changing or reusing the buffer afterwards doesn't affect the result.
-- Every parsed object is fully mutable. Properties can be set and vectors replaced.
+- Every parsed object is fully mutable. Properties can be set and vectors replaced. Rust is the exception: parsed tables, strings and vectors are immutable, and a graph is changed by building new tables that share the unchanged ones (RS-004).
+
+Design decisions:
+
+- Rust gives up mutability because it can only share mutable data through runtime-checked cells, which would make every access cost a check and let code build reference cycles that leak. Sharing immutable tables through `Rc` keeps identity preservation, which is the reason for Bequadro, at no cost to reading (RS-004).
 
 ## SER-011 Identity Preservation on Read
 
@@ -209,7 +213,7 @@ Acceptance criteria:
 
 Design decisions:
 
-- This is the order the official builders produce when generated code adds fields largest first, which keeps padding small, so Bequadro's buffers look like theirs. The order is an acceptance criterion rather than an implementation detail because SER-005 compares the bytes of three independent writers: without a written order, a change to one writer would be a bug only by comparison with the others.
+- This is the order the official builders produce when generated code adds fields largest first, which keeps padding small, so Bequadro's buffers look like theirs. The order is an acceptance criterion rather than an implementation detail because SER-005 compares the bytes of four independent writers: without a written order, a change to one writer would be a bug only by comparison with the others.
 
 
 ## SER-015 Schema Fingerprint
@@ -218,11 +222,11 @@ Generated code in every target holds a fingerprint of the schema set it was gene
 
 Acceptance criteria:
 
-- In C#, the generator emits `BequadroSchema.g.cs`, which declares `public static class BequadroSchema` in the global namespace with the fingerprint as `public const string Fingerprint` (API-001). In TypeScript, the module `bequadro_schema.ts` in the output directory exports it as `fingerprint`, typed `string` (TS-002). In Python, the module `bequadro_schema.py` in the output package defines it as `FINGERPRINT`, typed `Final[str]` (PY-002).
+- In C#, the generator emits `BequadroSchema.g.cs`, which declares `public static class BequadroSchema` in the global namespace with the fingerprint as `public const string Fingerprint` (API-001). In TypeScript, the module `bequadro_schema.ts` in the output directory exports it as `fingerprint`, typed `string` (TS-002). In Python, the module `bequadro_schema.py` in the output package defines it as `FINGERPRINT`, typed `Final[str]` (PY-002). In Rust, the module `bequadro_schema.rs` in the output directory defines it as `pub const FINGERPRINT: &str` (RS-002).
 - The fingerprint is 32 lowercase hexadecimal digits.
 - It depends only on the tokens of each file in the schema set (SCH-001). Schemas that differ only in white space, line endings, a byte order mark, comments (documentation comments included), or the escapes that spell a string literal's characters have the same fingerprint. So do schema sets whose files have other paths, or come in another order, so it is the same on every platform and wherever the schemas are checked out.
 - Any change to a file's tokens changes it, and so does adding or removing a file. That includes changes that don't affect the wire format, such as renaming a table or reordering declarations.
-- It is the same in every target for the same schema set: in the source generator and in the CLI for either target. Options (CON-006, CLI-002) don't change it.
+- It is the same in every target for the same schema set: in the source generator and in the CLI for any target. Options (CON-006, CLI-002) don't change it.
 - The source generator emits it even when the schema set has errors, as it does the declarations (DIA-001). The CLI writes nothing then (CLI-004).
 - A schema set with no files has no fingerprint, so a C# project with no `.fbs` files gets no generated source (CON-003), and the CLI writes only the runtime (CLI-002).
 - It may differ between Bequadro versions for the same schemas.
@@ -234,4 +238,4 @@ Design decisions:
 - The hash is SHA-256, cut to 128 bits: short enough to send in every handshake, and far too long for two different schema sets to collide by accident. It isn't a security measure. The front end implements SHA-256 itself, because .NET's uses OpenSSL on Linux, which the Native AOT CLI would then need installed, and the front end takes no NuGet dependencies (CONVENTIONS.md).
 - Bequadro's version isn't part of it, so programs built with different versions agree unless the way it is computed changed.
 - In C#, one class per compilation in the global namespace gives the shortest name, `BequadroSchema.Fingerprint`, and a generated class needs no runtime support. Because the name is fixed, code that can see the classes of two assemblies has to tell them apart: a project that references two assemblies with schemas gets error CS0433 where it uses the name, and a project with schemas that references one gets warning CS0436 there. `extern alias` tells them apart.
-- In TypeScript and Python it is a module of its own, not part of the runtime, whose content depends only on the CLI version and options (CLI-006), and not part of the root namespace's module, which exists only when the root namespace has declarations, and whose names would compete with theirs.
+- In TypeScript, Python and Rust it is a module of its own, not part of the runtime, whose content depends only on the CLI version and options (CLI-006), and not part of the root namespace's module, whose names would compete with theirs, and which in TypeScript and Python exists only when the root namespace has declarations.

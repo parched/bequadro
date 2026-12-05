@@ -9,13 +9,13 @@ namespace Bequadro.Cli;
 internal static class CommandLine
 {
     public const string Usage = """
-        Usage: bequadro generate --target <typescript|python> --out <directory> [options] <input>...
+        Usage: bequadro generate --target <typescript|python|rust> --out <directory> [options] <input>...
 
-        Generates TypeScript or Python from FlatBuffers schemas. Each input is a .fbs file, or a directory whose
-        .fbs files are all used.
+        Generates TypeScript, Python or Rust from FlatBuffers schemas. Each input is a .fbs file, or a directory
+        whose .fbs files are all used.
 
         Options:
-          --target <typescript|python>         The language to generate.
+          --target <typescript|python|rust>    The language to generate.
           --out <directory>                    The output directory.
           --require-scalars-without-default    Scalar and enum fields without a default must be given when
                                                constructing.
@@ -144,8 +144,9 @@ internal static class CommandLine
                     {
                         "typescript" => Target.TypeScript,
                         "python" => Target.Python,
+                        "rust" => Target.Rust,
                         var other => throw new UsageException(
-                            $"Unknown target '{other}'; expected 'typescript' or 'python'."
+                            $"Unknown target '{other}'; expected 'typescript', 'python' or 'rust'."
                         ),
                     };
                     break;

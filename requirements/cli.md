@@ -1,6 +1,6 @@
 # CLI Requirements
 
-The `bequadro` command-line tool, which generates TypeScript ([typescript.md](typescript.md)) and Python ([python.md](python.md)) from the same schemas that the source generator compiles to C#.
+The `bequadro` command-line tool, which generates TypeScript ([typescript.md](typescript.md)), Python ([python.md](python.md)) and Rust ([rust.md](rust.md)) from the same schemas that the source generator compiles to C#.
 
 ## CLI-001 Native Executable
 
@@ -14,24 +14,24 @@ Acceptance criteria:
 
 Design decisions:
 
-- Native AOT, so TypeScript and Python developers don't need .NET installed, and starting it costs milliseconds, not a JIT warm-up.
+- Native AOT, so TypeScript, Python and Rust developers don't need .NET installed, and starting it costs milliseconds, not a JIT warm-up.
 - npm installs the platform executable for projects using npm (CLI-009). GitHub releases also offer direct downloads of the same tested bytes, extracted from the platform tarballs after checking their package names and versions.
 
 ## CLI-002 Command Line
 
-Syntax: `bequadro generate --target <typescript|python> --out <directory> [options] <input>...`
+Syntax: `bequadro generate --target <typescript|python|rust> --out <directory> [options] <input>...`
 
 Acceptance criteria:
 
 - Each `<input>` is a file or a directory. A directory contributes every file under it, recursively, whose name ends in `.fbs` (case-insensitive). Symbolic links in it are followed, except one to a directory the search is already inside, which would loop. A file is used whatever its extension. At least one input is required.
-- A directory input with no `.fbs` files under it contributes nothing, and isn't an error: if no input contributes a file, the run succeeds and the output directory holds only the runtime (CLI-006).
+- A directory input with no `.fbs` files under it contributes nothing, and isn't an error: if no input contributes a file, the run succeeds and the output directory holds only the runtime (CLI-006), and for Rust the `mod.rs` that declares it (RS-002).
 - Options:
 
   | Option | Effect |
   | --- | --- |
-  | `--target typescript` / `--target python` | The language to generate. Required. |
+  | `--target typescript` / `--target python` / `--target rust` | The language to generate. Required. |
   | `--out <directory>` | The output directory (CLI-005). Required. |
-  | `--require-scalars-without-default` | The CLI equivalent of `BequadroRequireScalarsWithoutDefault` (CON-006): scalar and enum table fields without a default in the schema must be given when constructing (TS-004, PY-004). |
+  | `--require-scalars-without-default` | The CLI equivalent of `BequadroRequireScalarsWithoutDefault` (CON-006): scalar and enum table fields without a default in the schema must be given when constructing (TS-004, PY-004, RS-004). |
   | `--import-extension ts` / `--import-extension js` | TypeScript only: the extension of relative imports in generated code (TS-001). Defaults to `ts`. |
   | `--no-stubs` | Python only: doesn't write the type stubs of PY-012. |
   | `--check` | Compares what would be generated with the output directory without writing anything (CLI-005). |
@@ -116,13 +116,13 @@ Design decisions:
 
 Acceptance criteria:
 
-- Every run writes the runtime library into the output directory, next to the generated code: `bequadro.ts` for TypeScript, `bequadro.py` for Python. Its content depends only on the CLI version and the options.
-- Generated code and the runtime depend only on the language's standard library and built-ins. Consumers install no npm or PyPI packages.
+- Every run writes the runtime library into the output directory, next to the generated code: `bequadro.ts` for TypeScript, `bequadro.py` for Python, `bequadro.rs` for Rust. Its content depends only on the CLI version and the options.
+- Generated code and the runtime depend only on the language's standard library and built-ins. Consumers install no npm or PyPI packages, and add no crates.
 
 Design decisions:
 
-- The runtime is emitted with the code, not published as a package, for the same reason that C# ships the runtime and the generator in one package (CON-001): the generated code always runs against exactly the runtime it was generated for. Nothing has to be published to npm or PyPI, and nothing can drift.
-- The cost is a copy of the runtime per output directory. Values are plain data (TypeScript objects, Python dataclasses from their own modules), so two output directories in one program don't interfere.
+- The runtime is emitted with the code, not published as a package, for the same reason that C# ships the runtime and the generator in one package (CON-001): the generated code always runs against exactly the runtime it was generated for. Nothing has to be published to npm, PyPI or crates.io, and nothing can drift.
+- The cost is a copy of the runtime per output directory. Values are plain data (TypeScript objects, Python dataclasses from their own modules), so two output directories in one program don't interfere. In Rust, each output directory has its own types, so a value of one can't be passed to the other by mistake (RS-011).
 
 ## CLI-007 No Network or Processes
 
@@ -134,7 +134,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- Generating either target for a schema set of about 50 files and 400 declarations (the INC-003 set) takes under 1 second, process start included, on a typical developer machine. A test fails above a generous 5 second threshold, to catch pathological regressions.
+- Generating any target for a schema set of about 50 files and 400 declarations (the INC-003 set) takes under 1 second, process start included, on a typical developer machine. A test fails above a generous 5 second threshold, to catch pathological regressions.
 
 ## CLI-009 npm Packages
 

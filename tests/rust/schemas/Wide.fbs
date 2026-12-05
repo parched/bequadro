@@ -1,0 +1,23 @@
+// RS-011: a table with many fields of every kind, which the nesting tests chain 64 levels deep.
+
+namespace RsWide;
+
+struct Pair { a: double; b: long; }
+enum Kind : int { A, B, C }
+union Choice { Leaf, Pair }
+table Leaf { name: string; }
+
+table Wide
+{
+    next: Wide;
+    s0: string; d0: double; i0: int = 0; p0: Pair; v0: [int]; k0: Kind = B; l0: Leaf; c0: Choice; o0: long = null; f0: [float];
+    s1: string; d1: double; i1: int = 1; p1: Pair; v1: [int]; k1: Kind = B; l1: Leaf; c1: Choice; o1: long = null; f1: [float];
+    s2: string; d2: double; i2: int = 2; p2: Pair; v2: [int]; k2: Kind = B; l2: Leaf; c2: Choice; o2: long = null; f2: [float];
+    s3: string; d3: double; i3: int = 3; p3: Pair; v3: [int]; k3: Kind = B; l3: Leaf; c3: Choice; o3: long = null; f3: [float];
+    s4: string; d4: double; i4: int = 4; p4: Pair; v4: [int]; k4: Kind = B; l4: Leaf; c4: Choice; o4: long = null; f4: [float];
+    s5: string; d5: double; i5: int = 5; p5: Pair; v5: [int]; k5: Kind = B; l5: Leaf; c5: Choice; o5: long = null; f5: [float];
+    s6: string; d6: double; i6: int = 6; p6: Pair; v6: [int]; k6: Kind = B; l6: Leaf; c6: Choice; o6: long = null; f6: [float];
+    s7: string; d7: double; i7: int = 7; p7: Pair; v7: [int]; k7: Kind = B; l7: Leaf; c7: Choice; o7: long = null; f7: [float];
+    s8: string; d8: double; i8: int = 8; p8: Pair; v8: [int]; k8: Kind = B; l8: Leaf; c8: Choice; o8: long = null; f8: [float];
+    s9: string; d9: double; i9: int = 9; p9: Pair; v9: [int]; k9: Kind = B; l9: Leaf; c9: Choice; o9: long = null; f9: [float];
+}

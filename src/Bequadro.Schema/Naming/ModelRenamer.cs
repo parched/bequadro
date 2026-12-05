@@ -44,6 +44,8 @@ internal static class ModelRenamer
         // Enum members first, because enum defaults of table fields refer to them
         var renamed = new List<DeclarationModel>(models.Count);
         var enumMembers = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        // Each namespace once, because one can have very many segments and declarations (DIA-001)
+        var candidates = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var model in models)
         {
             var (ns, name, derived) = declarationNames[model];
@@ -51,9 +53,10 @@ internal static class ModelRenamer
             {
                 Namespace = ns,
                 Name = name,
-                // The full schema name when a namespace was renamed, so the documentation shows what changed
+                // The full schema name when a namespace was renamed beyond the target's case conversion, so the
+                // documentation shows what changed
                 RenamedFrom =
-                    ns != model.Namespace ? model.FullName
+                    ns != Candidate(model.Namespace, rules, candidates) ? model.FullName
                     : name != model.Name ? model.Name
                     : null,
                 DerivedName = derived,
@@ -81,6 +84,20 @@ internal static class ModelRenamer
                 }
             )
             .ToEquatableArray();
+    }
+
+    /// <summary>
+    /// A namespace with the target's case conversion of each segment, which is its name unless it was renamed.
+    /// </summary>
+    private static string Candidate(string ns, NamingRules rules, Dictionary<string, string> candidates)
+    {
+        if (!candidates.TryGetValue(ns, out var candidate))
+        {
+            candidate = ns.Length == 0 ? ns : string.Join(".", ns.Split('.').Select(rules.NamespaceCandidate));
+            candidates[ns] = candidate;
+        }
+
+        return candidate;
     }
 
     private static NamespaceNode BuildNamespaceTree(IReadOnlyList<DeclarationModel> models)
@@ -139,7 +156,7 @@ internal static class ModelRenamer
             claimed[item] = item switch
             {
                 NamespaceNode child => namespaces.Claim(
-                    child.Segment,
+                    rules.NamespaceCandidate(child.Segment),
                     s => rules.IsUsableNamespaceSegment(targetNamespace, s),
                     isFile: rules.NamespacesAreFiles
                 ),

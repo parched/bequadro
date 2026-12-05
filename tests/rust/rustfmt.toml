@@ -1,0 +1,3 @@
+# The Rust tests, and the runtime in src/Bequadro.Cli/Runtime, which build.py checks with this file
+max_width = 120
+use_small_heuristics = "Max"

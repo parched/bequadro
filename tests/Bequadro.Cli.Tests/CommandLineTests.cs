@@ -31,7 +31,7 @@ public sealed class CommandLineTests : IDisposable
         var result = _cli.Run(args);
 
         result.Code.Should().Be(ExitCode.Success);
-        result.Output.Should().Contain("Usage: bequadro generate --target <typescript|python>");
+        result.Output.Should().Contain("Usage: bequadro generate --target <typescript|python|rust>");
     }
 
     [Theory]
@@ -40,7 +40,15 @@ public sealed class CommandLineTests : IDisposable
     [InlineData("Missing --target.", "generate", "--out", "out", "a.fbs")]
     [InlineData("Missing --out.", "generate", "--target", "typescript", "a.fbs")]
     [InlineData("No inputs given.", "generate", "--target", "typescript", "--out", "out")]
-    [InlineData("Unknown target 'rust'", "generate", "--target", "rust", "--out", "out", "a.fbs")]
+    [InlineData(
+        "Unknown target 'go'; expected 'typescript', 'python' or 'rust'.",
+        "generate",
+        "--target",
+        "go",
+        "--out",
+        "out",
+        "a.fbs"
+    )]
     [InlineData("Missing value for --out.", "generate", "--target", "typescript", "--out")]
     [InlineData("Missing value for --target.", "generate", "--target", "--out", "out", "a.fbs")]
     [InlineData("Unknown option '--verbose'.", "generate", "--verbose", "--target", "typescript", "--out", "o", "a")]
@@ -65,6 +73,27 @@ public sealed class CommandLineTests : IDisposable
         "--out",
         "out",
         "a.fbs"
+    )]
+    [InlineData(
+        "--import-extension only applies to --target typescript.",
+        "generate",
+        "--target",
+        "rust",
+        "--import-extension",
+        "ts",
+        "--out",
+        "out",
+        "a.fbs"
+    )]
+    [InlineData(
+        "--no-stubs only applies to --target python.",
+        "generate",
+        "--target",
+        "rust",
+        "--no-stubs",
+        "--out",
+        "o",
+        "a"
     )]
     [InlineData(
         "Input 'missing.fbs' does not exist.",

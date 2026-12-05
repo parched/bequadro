@@ -9,6 +9,17 @@ COPY --from=node:26.13.1-bookworm-slim /usr/local/lib/node_modules/npm /usr/loca
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
+# Rust compiles and tests the generated Rust. Install the exact toolchain that rust-toolchain.toml pins,
+# so the container never drifts from it. The vscode user needs to write to both homes.
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo
+ENV PATH=$CARGO_HOME/bin:$PATH
+COPY rust-toolchain.toml /tmp/rust/rust-toolchain.toml
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none \
+    && cd /tmp/rust && rustup toolchain install \
+    && rm -rf /tmp/rust \
+    && chmod -R a+w $RUSTUP_HOME $CARGO_HOME
+
 # Install the exact SDK that global.json pins, so the container never drifts from it.
 # clang and zlib1g-dev are what Native AOT needs to link the CLI.
 ENV DOTNET_ROOT=/usr/share/dotnet \

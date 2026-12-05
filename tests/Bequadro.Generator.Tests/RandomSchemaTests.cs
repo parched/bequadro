@@ -96,6 +96,11 @@ public class RandomSchemaTests
             "annotations",
             "x.annotations",
             "keyof",
+            // Rust: a keyword, a name rustc could take for its parent's mod.rs, and names generated modules use
+            "x.type",
+            "mod",
+            "Rc",
+            "x.Option",
         ];
 
         private static readonly string[] TypeNames =
@@ -168,6 +173,16 @@ public class RandomSchemaTests
             "self",
             "other",
             "annotations",
+            // Names generated Rust writes unqualified or uses for internals, and its keywords
+            "Option",
+            "Rc",
+            "str",
+            "u8",
+            "Self",
+            "crate",
+            "match",
+            "_BQ",
+            "Unknown",
         ];
 
         private static readonly string[] MemberNames =
@@ -243,6 +258,17 @@ public class RandomSchemaTests
             "self",
             "other",
             "NaN",
+            // Rust's variant for undefined values, keywords, names that can't be raw identifiers, and names that differ
+            // only in case, which snake_case makes equal
+            "Unknown",
+            "match",
+            "super",
+            "Self",
+            "gen",
+            "fooBar",
+            "foo_bar",
+            "HTTPServer",
+            "write",
         ];
 
         private static readonly string[] IntegerTypes =
@@ -535,11 +561,23 @@ public class RandomSchemaTests
 
         private string IntegerLiteral(string type) => Pick(IntegerLiterals[type]);
 
+        // Documentation that looks like HTML and Markdown, which mustn't become Rust doctests or warnings (RS-001)
+        private static readonly string[][] Docs =
+        [
+            ["A <doc> comment & \"quotes\" {braces}"],
+            ["```", "fn main() { this isn't Rust }", "```"],
+            ["-     indented code in a list item", ">     and in a block quote"],
+            ["[a link](nowhere) [Missing] https://example.com [^1] <b>"],
+        ];
+
         private void Doc()
         {
             if (Chance(5))
             {
-                _text.AppendLine("/// A <doc> comment & \"quotes\" {braces}");
+                foreach (var line in Pick(Docs))
+                {
+                    _text.AppendLine("/// " + line);
+                }
             }
         }
 

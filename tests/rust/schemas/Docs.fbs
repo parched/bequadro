@@ -1,0 +1,66 @@
+// RS-001: documentation comments that look like Markdown, HTML and Rust code. Nothing in them may become a doctest or
+// make cargo doc, clippy or rustc warn.
+
+namespace RsDocs;
+
+/// ```
+/// fn main() { this isn't Rust }
+/// ```
+/// -     indented code in a list item
+/// >     indented code in a block quote
+/// 1.     indented code in an ordered list
+/// 2)     and another
+/// +     and a plus list
+/// *     and a star list
+/// ~~~
+/// not Rust either
+/// ~~~
+/// [^1]: ```compile_fail
+/// [^a\]b]: ```compile_fail
+/// [a link](nowhere) [Missing] [`Missing`] <b>unclosed <i> https://example.com/bare [^1] <!-- unclosed
+/// a	tab, a right-to-left ‮override‬ and an isolate ⁦here⁩
+/// `an unclosed backtick
+/// # A heading
+/// ---
+table Doc
+{
+    /// ```rust
+    /// panic!("doctest");
+    /// ```
+    field: int;
+    /// ````
+    /// ```
+    /// ````
+    other: int;
+}
+
+///
+///
+table EmptyDoc {}
+
+/// 1. One
+///    2. Two
+/// -
+enum DocEnum : byte
+{
+    /// > quoted
+    A,
+    /// ```
+    B,
+}
+
+/// ~~~rust
+/// unreachable!()
+/// ~~~
+struct DocStruct
+{
+    /// - x
+    x: int;
+}
+
+/// <script>alert(1)</script>
+union DocUnion
+{
+    /// ```
+    Doc,
+}

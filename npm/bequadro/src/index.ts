@@ -53,7 +53,7 @@ export function binaryPath(): string {
 /** Options for {@link generate}, one per command-line option (CLI-002). */
 export interface GenerateOptions {
   /** The language to generate. */
-  readonly target: "typescript" | "python";
+  readonly target: "typescript" | "python" | "rust";
   /** Schema files and directories of them. */
   readonly inputs: readonly string[];
   /** The output directory. */

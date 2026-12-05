@@ -1,4 +1,5 @@
 using Bequadro.Cli.Python;
+using Bequadro.Cli.Rust;
 using Bequadro.Cli.TypeScript;
 
 namespace Bequadro.Cli;
@@ -28,6 +29,7 @@ internal static class Generator
         {
             Target.TypeScript => TypeScriptTarget.Generate(schemaSet.Bind.Declarations, schemaSet.Fingerprint, options),
             Target.Python => PythonTarget.Generate(schemaSet.Bind.Declarations, schemaSet.Fingerprint, options),
+            Target.Rust => RustTarget.Generate(schemaSet.Bind.Declarations, schemaSet.Fingerprint, options),
             _ => throw new UsageException($"Unknown target {options.Target}."),
         };
 

@@ -1,0 +1,16 @@
+// RS-001: a root declaration that nothing refers to. The consumer binary includes the output privately and uses only
+// the namespace's declaration, so it doesn't use the root's re-export, which must not warn.
+
+table Unreferenced { a: int; }
+
+// RS-003: a root declaration and a namespace named like the tool of the #[rustfmt::skip] attributes in the output's
+// mod.rs, which they would shadow
+table rustfmt { a: int; }
+
+namespace Rustfmt;
+
+table T { a: int; }
+
+namespace RsRoot;
+
+table Used { a: int; }

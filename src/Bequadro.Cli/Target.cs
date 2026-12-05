@@ -7,4 +7,5 @@ internal enum Target
 {
     TypeScript,
     Python,
+    Rust,
 }

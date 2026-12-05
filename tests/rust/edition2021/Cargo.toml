@@ -1,0 +1,7 @@
+# RS-001, RS-002: the generated code in a library and a binary of edition 2021, the binary including it from OUT_DIR.
+
+[package]
+name = "bequadro-tests-2021"
+version = "0.0.0"
+edition = "2021"
+publish = false

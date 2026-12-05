@@ -1,0 +1,12 @@
+// RS-011: a union as large as the largest struct, whose vector takes far more memory parsed than in the buffer.
+
+include "../../Bequadro.Tests/Schemas/Limits.fbs";
+
+namespace RsLarge;
+
+union LargeUnion { Bequadro.Tests.Limits.Largest }
+
+table LargeUnions
+{
+    values: [LargeUnion];
+}

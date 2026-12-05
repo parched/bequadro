@@ -193,5 +193,26 @@ class CheckStubUnionsTests(unittest.TestCase):
                 build.check_stub_unions(root, "pkg")
 
 
+class RustRuntimeFormatTests(unittest.TestCase):
+    """RS-001: rustfmt never reaches the Rust runtime where it is generated, but its source is checked as rustfmt
+    formats it."""
+
+    def check(self, runtime: str) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "src" / "Bequadro.Cli" / "Runtime").mkdir(parents=True)
+            (root / "src" / "Bequadro.Cli" / "Runtime" / "bequadro.rs").write_text(runtime)
+            (root / "tests" / "rust").mkdir(parents=True)
+            (root / "tests" / "rust" / "rustfmt.toml").write_text('use_small_heuristics = "Max"\n')
+            build.check_rust_runtime_format(root)
+
+    def test_passes_when_formatted(self) -> None:
+        self.check("// Docs.\n\nfn f() -> u8 {\n    1\n}\n")
+
+    def test_fails_when_rustfmt_would_change_it(self) -> None:
+        with self.assertRaisesRegex(Exception, "rustfmt would change"):
+            self.check("// Docs.\n\nfn f()->u8{1}\n")
+
+
 if __name__ == "__main__":
     unittest.main()

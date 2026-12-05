@@ -1,6 +1,6 @@
 # bequadro
 
-Generates TypeScript and Python from [FlatBuffers](https://flatbuffers.dev) schemas, as plain, mutable objects that are parsed all at once, with shared tables kept shared. Bequadro is also a C# source generator, and all three languages write identical bytes. See the [Bequadro documentation](https://github.com/parched/bequadro#readme) for the generated code.
+Generates TypeScript, Python and Rust from [FlatBuffers](https://flatbuffers.dev) schemas, as plain objects that are parsed all at once, with shared tables kept shared. Bequadro is also a C# source generator, and all four languages write identical bytes. See the [Bequadro documentation](https://github.com/parched/bequadro#readme) for the generated code.
 
 The generator is a native executable, installed for your platform as an optional dependency, such as `@bequadro/linux-x64`, so it needs no .NET and starts in milliseconds. Generated code needs no packages at run time: the runtime, `bequadro.ts`, is written next to it.
 

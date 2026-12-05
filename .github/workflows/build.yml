@@ -43,6 +43,9 @@ jobs:
           version: 0.13.8
       - name: Install the Native AOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+      # RS-001: the runner's rustup installs the toolchain, components and targets that rust-toolchain.toml pins
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
       # --check leaves the NuGet package it tested in artifacts/package, and the main npm package and
       # @bequadro/linux-x64 it tested in artifacts/npm, which are uploaded for publishing
       - run: uv run build.py --check --pack

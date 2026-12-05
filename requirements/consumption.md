@@ -1,6 +1,6 @@
 # Consumption Requirements
 
-How Bequadro is packaged and how a consuming C# project supplies schemas. TypeScript and Python projects use the CLI instead ([cli.md](cli.md)).
+How Bequadro is packaged and how a consuming C# project supplies schemas. TypeScript, Python and Rust projects use the CLI instead ([cli.md](cli.md)).
 
 ## CON-001 Single NuGet Package
 
@@ -16,7 +16,7 @@ Acceptance criteria:
 Design decisions:
 
 - One package, not separate runtime and generator packages, so the two can never be version-skewed. The generated code targets exactly the runtime it shipped with.
-- The CLI (CLI-001) isn't in the package. C# consumers don't need it, and TypeScript and Python consumers shouldn't need NuGet to get it.
+- The CLI (CLI-001) isn't in the package. C# consumers don't need it, and TypeScript, Python and Rust consumers shouldn't need NuGet to get it.
 - Shipping a runtime library, instead of emitting all helpers as source into every project, keeps the generated code small. It also gives the helpers one public home, and it avoids duplicate internal helper types when several projects that use Bequadro can see each other's internals.
 
 ## CON-002 Supported Consumers

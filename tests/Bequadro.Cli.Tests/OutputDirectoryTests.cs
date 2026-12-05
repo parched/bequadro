@@ -115,6 +115,7 @@ public sealed class OutputDirectoryTests : IDisposable
     [Theory]
     [InlineData("typescript")]
     [InlineData("python")]
+    [InlineData("rust")]
     public void Generate_AnyTarget_WritesNoRequirementIds(string target)
     {
         _cli.Write(

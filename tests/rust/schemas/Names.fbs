@@ -1,0 +1,140 @@
+// RS-003: names Rust can't use as written, and keywords, which it writes as raw identifiers. names.rs builds, writes
+// and parses each, and clippy checks the generated code.
+
+/// Named like the runtime's module and the fingerprint's module, which the output module declares.
+table bequadro { a: int; }
+table bequadro_schema { a: int; }
+
+namespace RsNames;
+
+/// Named like the names generated modules write unqualified, and like generated internals.
+table Option { a: int; }
+table Result { a: int; }
+table Vec { a: int; }
+table Rc { a: int; }
+table str { a: int; }
+table u8 { a: int; }
+table f128 { a: int; }
+table _bq { a: int; }
+table _BQ_x { a: int; }
+table _bq_ { a: int; }
+
+/// Named like a keyword, which is written as a raw identifier.
+table match { a: int; }
+
+/// Fields named like keywords, like names that can't be raw identifiers, and like each other after snake_case.
+table Fields
+{
+    type: int;
+    Type: int;
+    self: int;
+    Self: int;
+    super: int;
+    crate: int;
+    _: int;
+    gen: int;
+    async: int;
+    union: int;
+    write: int;
+    parse: int;
+    fooBar: int;
+    foo_bar: int;
+    parentIndex: int;
+    HTTPServer: int;
+    x2Y: int;
+    _1: int;
+    __x: int;
+}
+
+/// Values named like the variant for undefined values, keywords, names that can't be raw identifiers, and generated
+/// bindings.
+enum Values : ubyte
+{
+    Unknown,
+    Unknown_,
+    self,
+    Self,
+    match,
+    None,
+    Some,
+    Ok,
+    _bq_v,
+    _bq_other,
+}
+
+/// The same values in an exhaustive enum, where `Unknown` is renamed too, so the attribute never renames a value.
+enum ExhaustiveValues : ubyte (bequadro_exhaustive) { Unknown, match, Self }
+
+/// Labels named like the variant for undefined members, keywords, the union codec's constant and generated bindings.
+union Members { Unknown: Fields, match: match, self: Option, None: Result, NAME: Vec, _bq_v: Rc }
+
+table Holder
+{
+    values: Values = match;
+    exhaustive: ExhaustiveValues = Self;
+    members: Members;
+    member_list: [Members];
+    keyword: match;
+}
+
+/// Named like the nested namespace RsNames.Shared after snake_case: declarations and namespaces share a module's
+/// scope, so the namespace is renamed.
+table shared { a: int; }
+
+/// Fields named like the locals the reader reads fields into: its own, and another field's.
+table Locals { _bq_f0: int; _bq_f2: int; c: int; }
+
+namespace RsNames.Shared;
+
+table Inner { a: int; }
+
+namespace RsNames.type;
+
+/// In a namespace named like a keyword, whose module is a raw identifier.
+table InKeyword { a: int; }
+
+namespace RsNames.mod;
+
+/// In a namespace named `mod`, whose directory is next to its parent's mod.rs.
+table InMod { a: int; }
+
+namespace RsNames.self;
+
+table InSelf { a: int; }
+
+namespace RsNames.I32;
+
+/// In a namespace named like a primitive type after snake_case.
+table InPrimitive { a: int; }
+
+namespace RsNames.MixedCase;
+
+table InMixedCase { a: int; }
+
+namespace RsNames.mixed_case;
+
+/// In a namespace equal to the one before after snake_case, so it is renamed.
+table InSnakeCase { a: int; }
+
+namespace RsNames.Users;
+
+/// Refers to declarations in each of the renamed namespaces.
+table Users
+{
+    inner: RsNames.Shared.Inner;
+    keyword: RsNames.type.InKeyword;
+    module: RsNames.mod.InMod;
+    self_: RsNames.self.InSelf;
+    primitive: RsNames.I32.InPrimitive;
+    mixed: RsNames.MixedCase.InMixedCase;
+    snake: RsNames.mixed_case.InSnakeCase;
+    root: bequadro;
+}
+
+namespace RsNames.Defaults;
+
+/// An exhaustive enum without a value 0 has no Default (RS-006).
+enum NoZero : byte (bequadro_exhaustive) { One = 1, Two }
+
+/// Only optional, so it has a Default without one for its enum.
+table UsesNoZero { value: NoZero = null; }

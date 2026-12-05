@@ -1,13 +1,13 @@
 # Bequadro
 
-Bequadro (♮) generates C#, TypeScript and Python from [FlatBuffers](https://flatbuffers.dev) schemas (`.fbs`). It is designed for applications that read or edit whole messages as mutable objects and exchange them in the standard FlatBuffers binary format.
+Bequadro (♮) generates C#, TypeScript, Python and Rust from [FlatBuffers](https://flatbuffers.dev) schemas (`.fbs`). It is designed for applications that read or edit whole messages as objects and exchange them in the standard FlatBuffers binary format.
 
 ## Why Bequadro?
 
 - **C# types update in your IDE.** Add your `.fbs` files to the project and the [incremental source generator](#c) updates the C# types and reports schema errors as you edit. Generation runs as part of normal compilation.
 - **Vite keeps TypeScript in sync.** The [Vite plugin](#vite-plugin) generates code before Vite loads your modules and regenerates it when schemas change. While you fix a schema error in the dev server, the overlay shows the error and the last good code stays usable.
 - **Keep shared tables shared.** If two routes reference the same waypoint, Bequadro writes the waypoint once. After a round trip, both routes still reference one waypoint, so an edit through either route is visible through both. Small tables that you mark to compare by value are copied instead, which is faster.
-- **Use types that fit your language.** The same schema gives you partial classes and pattern matching in [C#](#c), plain objects and discriminated unions in [TypeScript](#typescript), and typed dataclasses in [Python](#python).
+- **Use types that fit your language.** The same schema gives you partial classes and pattern matching in [C#](#c), plain objects and discriminated unions in [TypeScript](#typescript), typed dataclasses in [Python](#python), and immutable structs and enums shared through `Rc` in [Rust](#rust).
 
 ### How It Compares
 
@@ -134,7 +134,7 @@ Strings, vectors and structs are written once per reference and parsed as copies
   - the buffer would be larger than 2,147,483,591 bytes, the largest .NET array;
   - a table's present inline fields would take more than 65,535 bytes, which only very large structs can do.
 - Passing `null` as the value, the destination or a `byte[]` buffer throws `ArgumentNullException`.
-- Messages name tables, fields and unions as the schema does, so they read the same in C#, TypeScript and Python.
+- Messages name tables, fields and unions as the schema does, so they read the same in C#, TypeScript, Python and Rust.
 - Parsing throws `InvalidDataException` when the buffer is malformed, tables are nested more than 64 levels deep, a required field is missing, or it would create more tables with [value equality](#value-equality) than one per 4 bytes of buffer ([Untrusted Input](#untrusted-input)). With the strict union attributes, it also throws for an unknown discriminator (`bequadro_exhaustive`) or a `NONE` vector element (`bequadro_exclude_none`), and it throws for a value an [exhaustive enum](#exhaustive-enums) doesn't define.
 
 ### Generated C#
@@ -282,7 +282,7 @@ This only changes the C# properties. A required scalar is still optional in the 
 
 ## Command-line tool
 
-The `bequadro` CLI generates TypeScript and Python and writes the runtime alongside the generated code. It is a standalone executable for Linux (glibc 2.34 or later), macOS and Windows on x64 and arm64, and runs without .NET installed.
+The `bequadro` CLI generates TypeScript, Python and Rust and writes the runtime alongside the generated code. It is a standalone executable for Linux (glibc 2.34 or later), macOS and Windows on x64 and arm64, and runs without .NET installed.
 
 ```sh
 npm install --save-dev bequadro
@@ -422,6 +422,91 @@ def describe(shape: Shape | None) -> str:
 - **Type checking.** Generated code passes `pyright --strict` and `mypy --strict`.
 - **Stubs.** Each namespace module gets a `.pyi` stub next to it, with the module's classes, fields, defaults, docstrings and unions but none of the serialization code. Type checkers and editors read the stub in place of the module, so "go to definition" and searches for a name land on the API. Pass `--no-stubs` to leave them out.
 
+## Rust
+
+Generate Rust from the [example schema](#example-schema) using the [CLI](#command-line-tool). The generated code needs Rust 1.100 or later, compiles in crates of edition 2021 and 2024, uses only the standard library, has no `unsafe` code, and works on any target with `std`, WebAssembly included.
+
+```sh
+npx bequadro generate --target rust --out src/schema schemas/
+```
+
+The output directory is one module: declare it with `mod schema;` in `src/main.rs` or `src/lib.rs`. Each namespace is a module inside it, in snake_case, in a directory of its own (`schema::shapes`, in `src/schema/shapes/mod.rs`), the root namespace's declarations are directly in `schema`, the runtime is `schema::bequadro`, and the [schema fingerprint](#schema-fingerprint) is `schema::bequadro_schema::FINGERPRINT`. Generated code refers to other modules through `super`, so put the output anywhere in your crate.
+
+```rust
+mod schema;
+
+use schema::shapes::{Circle, Drawing, Point, Polygon, Shape};
+use std::rc::Rc;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let circle = Rc::new(Circle { center: Point { x: 1.0, y: 2.0 }, radius: 1.0 });
+    let square = Rc::new(Polygon { points: Rc::from([Point::default(); 4]) });
+    let drawing = Drawing {
+        title: "Example".into(),
+        shapes: Some(Rc::from([Some(Shape::from(circle)), Some(Shape::from(square))])),
+    };
+    let bytes = drawing.write()?;
+    let parsed = Drawing::parse(&bytes)?;
+    for shape in parsed.shapes.as_deref().unwrap_or_default() {
+        println!("{}", describe(shape.as_ref()));
+    }
+
+    // Tables are immutable: a changed copy shares everything else
+    let renamed = Rc::new(Drawing { title: "Renamed".into(), ..Drawing::clone(&parsed) });
+    assert!(Rc::ptr_eq(renamed.shapes.as_ref().unwrap(), parsed.shapes.as_ref().unwrap()));
+    Ok(())
+}
+
+fn describe(shape: Option<&Shape>) -> String {
+    match shape {
+        Some(Shape::Circle(circle)) => format!("circle of radius {}", circle.radius),
+        Some(Shape::Polygon(polygon)) => format!("polygon with {} points", polygon.points.len()),
+        Some(Shape::Unknown(discriminator)) => format!("a shape added in a newer schema ({discriminator})"),
+        None => "nothing".to_string(),
+    }
+}
+```
+
+To generate the code when the crate builds rather than commit it, run the CLI from a build script with `--out` in `OUT_DIR`, and include it from there:
+
+```rust
+// build.rs
+use std::{env, path::PathBuf, process::Command};
+
+fn main() {
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("schema");
+    let status = Command::new("bequadro")
+        .args(["generate", "--target", "rust", "--out"])
+        .arg(&out)
+        .arg("schemas")
+        .status()
+        .expect("bequadro is installed");
+    assert!(status.success());
+    println!("cargo::rerun-if-changed=schemas");
+}
+```
+
+```rust
+// src/main.rs
+mod schema {
+    include!(concat!(env!("OUT_DIR"), "/schema/mod.rs"));
+}
+```
+
+The build then needs the CLI wherever the crate is built. Committing the output and running `bequadro generate --check` in CI, which fails when it is out of date, needs it only where the schemas change.
+
+- **Immutable, shared tables.** Tables are structs with a `pub` field for each field, and are always referred to as `Rc<T>`: in fields, vectors and unions, and as what `parse` returns. Nothing behind an `Rc` can change, so you edit a graph by building new tables that reuse the unchanged ones, as `..Drawing::clone(&parsed)` does above, or with `Rc::make_mut`, which changes a table in place when nothing else refers to it. A clone is a new table, so it isn't `==` to the original (see Equality below), and writing both writes two tables. `Rc` can't be sent to another thread, so pass the bytes instead.
+- **Types.** Strings are `Rc<str>` and vectors `Rc<[T]>`, which `"text".into()`, `Rc::from([a, b])` and `vec.into()` build. A field that can be absent is an `Option`: optional scalars (`= null`), and strings, tables, structs, unions and vectors unless they are `required`, or a vector declared `= []` or a string with a default, which are their defaults when absent.
+- **Defaults.** A table implements `Default` when every field has a value you don't have to give, so `..Default::default()` fills in the rest. A table with a `required` field doesn't, so a struct literal gives every field; with `--require-scalars-without-default`, neither does a table with a scalar that has no default in the schema.
+- **Enums** are Rust enums that convert to and from their number with `From`: `u8::from(color)`, `Color::from(9)`. A value from a newer schema parses as the variant `Unknown(9)`, so a `match` has to handle it. An [exhaustive enum](#exhaustive-enums) has no `Unknown` variant and converts from its number with `TryFrom`.
+- **Unions** are enums with a variant for each member, holding `Rc<T>` for a table, and an `Unknown(u8)` variant for a member from a newer schema, unless the union is declared with `bequadro_exhaustive`. Each member's type converts into the union with `From`. `NONE` is `None`.
+- **Names.** Namespaces and field names become snake_case (`my_game` for `MyGame`, `parent_index` for `parentIndex`), and other names are used as written. Keywords are raw identifiers (`r#type`). Names Rust can't use get a trailing `_`: `self`, `Self`, `super` and `crate`, an enum value or union member named `Unknown`, a declaration or namespace named like `Option`, `Result`, `Vec`, `Rc` or a primitive type, a top-level namespace or root declaration named `bequadro`, `bequadro_schema` or `rustfmt`, and a namespace that becomes the same as a declaration or another namespace.
+- **Equality.** Tables implement `PartialEq`, `Eq` and `Hash` by identity, so `==` on two `Rc<T>` tells whether they are the same table, and parsed tables can key a `HashMap`. A clone has an identity of its own: `Drawing::clone(&parsed) != *parsed`. Key maps and sets by `Rc<T>`: an owned table moves into the collection, which changes its identity. Structs, enums, unions, and tables with `bequadro_value_equality`, compare and hash by value, with `NaN` equal to `NaN` and `0.0` equal to `-0.0`.
+- **Errors.** `parse` returns `FlatBufferDataError` and `write` returns `FlatBufferWriteError`, from `schema::bequadro`. Both implement `std::error::Error`. The types rule out most of what the other languages check when writing, so `write` only fails for an `Unknown` union member, whose data isn't kept, tables nested more than 64 levels deep, or a table or buffer too large for the format. `write_with` and `parse_with` take `WriteOptions` and `ParseOptions`.
+- **Lints.** Each generated module allows the lints that schema names and comments can trigger, such as `non_camel_case_types`, so the code builds with `-D warnings` and `#![deny(missing_docs)]`, and passes `cargo clippy -- -D warnings` and `cargo doc` with `RUSTDOCFLAGS="-D warnings"`. `cargo fmt` leaves it unchanged, unless `rustfmt.toml` sets `newline_style` to `Windows` or `Native`, which changes the line endings of the output's `mod.rs`. Generating from `build.rs` avoids that.
+- **Recursion limit.** A namespace of more than about 120 segments, or structs nested more than about 120 deep, each holding the next as a field, exceed rustc's default recursion limit of 128. Add `#![recursion_limit = "256"]` to the crate root of a crate that includes such output.
+- **Panics.** No buffer makes `parse` panic, in debug or release builds (but see [Untrusted Input](#untrusted-input) about dropping what it returns), and 64 levels of nesting, the limit, fit in WebAssembly's 1 MiB stack for tables of ordinary size. Each level takes stack in proportion to its table's size, so a chain of tables that each hold a struct of more than a few KB needs more. A union is as large as its largest member, so a chain through tables whose unions have such a struct as a member does too, in debug builds by several times the struct's size per level.
+
 ## Schema Fingerprint
 
 Generated code in every language includes a fingerprint of the schemas it was generated from, as 32 hex digits. Compare fingerprints to check that two programs, such as a C# server and a TypeScript client, were generated from the same schemas:
@@ -431,6 +516,7 @@ Generated code in every language includes a fingerprint of the schemas it was ge
 | C# | `BequadroSchema.Fingerprint`, a `const string` in the global namespace |
 | TypeScript | `fingerprint`, exported by `bequadro_schema.ts` in the output directory |
 | Python | `FINGERPRINT`, in the module `bequadro_schema` of the output package |
+| Rust | `FINGERPRINT`, a `&str` in the module `bequadro_schema` of the output module |
 
 The fingerprint depends only on the schemas' tokens, so white space, line endings, comments and where the files are don't change it, and it's the same on every platform. Any other change does, even one that doesn't change the wire format, such as renaming a table. A different version of Bequadro may compute a different fingerprint for the same schemas.
 
@@ -470,13 +556,13 @@ table Section
 }
 ```
 
-All three targets omit `label` from the generated API and skip it when writing. Its slot and generated name stay reserved, so `angle` keeps its slot and other fields keep their names. New readers ignore `label` in older buffers. Older readers treat the missing optional `label` as absent in new buffers. Only table fields can be deprecated (BQ2025).
+Every target omits `label` from the generated API and skips it when writing. Its slot and generated name stay reserved, so `angle` keeps its slot and other fields keep their names. New readers ignore `label` in older buffers. Older readers treat the missing optional `label` as absent in new buffers. Only table fields can be deprecated (BQ2025).
 
 If the field was `required`, update or retire every reader that still requires it before deploying writers that omit it. Those readers reject a buffer with the field missing.
 
 ### Vector and String Defaults
 
-A vector or string field can be absent, so it is nullable in C#, optional in TypeScript and `None` by default in Python. When an absent field should mean an empty vector, or a particular string, give it a default:
+A vector or string field can be absent, so it is nullable in C#, optional in TypeScript, `None` by default in Python and an `Option` in Rust. When an absent field should mean an empty vector, or a particular string, give it a default:
 
 ```fbs
 table Section
@@ -491,37 +577,38 @@ These fields are then never absent in the generated API:
 - In C#, `Tags` is a non-nullable `IReadOnlyList<string>` that starts empty, and `Title` is a non-nullable `string` that starts as `"untitled"`. Writing a null throws `InvalidOperationException`.
 - In TypeScript, `tags` and `title` are always present on `Section`. `SectionInit` can leave them out.
 - In Python, `tags` is a `list[str]` that starts as a new empty list in each instance, and `title` is a `str`. Writing `None` raises `FlatBufferWriteError`.
+- In Rust, `tags` is an `Rc<[Rc<str>]>` and `title` an `Rc<str>`, not `Option`s, and `Section::default()` gives an empty vector and `"untitled"`.
 
 An absent field parses as its default, and a field equal to its default isn't written, the same as a scalar. `[]` is the only default a vector accepts. A string accepts any string literal except `"0"` and `"null"`, which `flatc`'s code generators take as no default (BQ2007). A `required` field can't have a default (BQ2016). `flatc` reads these defaults the same way, but it rejects them when generating some languages, including C#, Python, Go and Java.
 
 ### Exhaustive Enums
 
-By default, a value an enum doesn't define parses without error, as FlatBuffers specifies, so that readers tolerate values added by newer schemas: C# keeps the number in the enum, TypeScript returns the number, and Python an `IntEnum` instance that isn't a member. Declare the enum with `bequadro_exhaustive` to reject such values instead:
+By default, a value an enum doesn't define parses without error, as FlatBuffers specifies, so that readers tolerate values added by newer schemas: C# keeps the number in the enum, TypeScript returns the number, Python an `IntEnum` instance that isn't a member, and Rust the enum's `Unknown` variant. Declare the enum with `bequadro_exhaustive` to reject such values instead:
 
 ```fbs
 enum Level : short (bequadro_exhaustive) { Low = -1, Off, High }
 ```
 
-- Parsing a value `Level` doesn't define throws `InvalidDataException` in C#, and `FlatBufferDataError` in TypeScript and Python, wherever it appears: a field, a vector or a struct.
-- Writing one throws `InvalidOperationException` in C#, and `FlatBufferWriteError` in TypeScript and Python, so every buffer you write can be parsed.
-- So code that reads a parsed value only sees members, and a TypeScript `switch` or Python `match` over every member needs no fallback branch. A C# `switch` expression still needs one (CS8524), because the C# enum type can hold any number. In Python, `Level` derives from `ExhaustiveIntEnum`, so `Level(2)` raises `ValueError`.
+- Parsing a value `Level` doesn't define throws `InvalidDataException` in C#, and `FlatBufferDataError` in TypeScript, Python and Rust, wherever it appears: a field, a vector or a struct.
+- Writing one throws `InvalidOperationException` in C#, and `FlatBufferWriteError` in TypeScript and Python, so every buffer you write can be parsed. In Rust, `Level` has no variant that could hold one.
+- So code that reads a parsed value only sees members, and a TypeScript `switch`, Python `match` or Rust `match` over every member needs no fallback branch. A C# `switch` expression still needs one (CS8524), because the C# enum type can hold any number. In Python, `Level` derives from `ExhaustiveIntEnum`, so `Level(2)` raises `ValueError`.
 - A struct field starts as zero, so it can't have an exhaustive enum that doesn't define 0 (BQ2026).
 
 Adding a value to an exhaustive enum breaks readers built from the older schema, which reject buffers that use it, so only declare enums exhaustive when every reader is updated with the schema.
 
 ## Diagnostics
 
-All three targets report schema errors with an ID and a location in the `.fbs` file. IDs are `BQ1xxx` for syntax, `BQ2xxx` for semantics, `BQ3xxx` for unsupported features and `BQ4xxx` for limits of the generated API. If a schema name can't be used in a target language, Bequadro renames it in the generated code. See the [diagnostic catalog](requirements/diagnostics.md#dia-002-diagnostic-catalog) for the full list.
+Every target reports schema errors with an ID and a location in the `.fbs` file. IDs are `BQ1xxx` for syntax, `BQ2xxx` for semantics, `BQ3xxx` for unsupported features and `BQ4xxx` for limits of the generated API. If a schema name can't be used in a target language, Bequadro renames it in the generated code. See the [diagnostic catalog](requirements/diagnostics.md#dia-002-diagnostic-catalog) for the full list.
 
 The C# generator reports errors in the IDE and build, and still generates code for valid declarations that don't depend on broken ones. The CLI prints errors as `path:line:column: error ID: message`, exits with status 1 and keeps the previous output.
 
 ## Untrusted Input
 
-Parsing never reads out of bounds, hangs or overflows the stack, whatever the buffer holds. But it is greedy, so what it allocates depends on what the buffer refers to, not only on its size: a buffer of 1 MB in which 2,000 tables all refer to one 1 MB vector parses into 2,000 copies of that vector, 2 GB. When you parse buffers from a source you don't trust, in any of the three languages:
+Parsing never reads out of bounds, hangs or overflows the stack, whatever the buffer holds (in Rust, given the stack its tables need: see [Rust](#rust)). In Rust, dropping what `parse` returns can overflow the stack, though: a buffer can hold a long chain of tables that each refer to the one before, and dropping the chain recurses down it. A buffer of about 1 MB can overflow a 2 MiB thread stack, so parse untrusted buffers, and drop the result, on a thread with a large stack, or limit their size. But it is greedy, so what it allocates depends on what the buffer refers to, not only on its size: a buffer of 1 MB in which 2,000 tables all refer to one 1 MB vector parses into 2,000 copies of that vector, 2 GB. When you parse buffers from a source you don't trust, in any language:
 
 - limit the size of the buffers you accept;
-- enable string sharing when parsing (`shareStrings: true` in C#, `{ shareStrings: true }` in TypeScript or `share_strings=True` in Python) to reuse the string read from a shared buffer offset;
-- avoid large vectors in schemas that untrusted buffers use, or check the buffer's size against what you expect it to hold. Vectors can't be shared, because they are mutable.
+- enable string sharing when parsing (`shareStrings: true` in C#, `{ shareStrings: true }` in TypeScript, `share_strings=True` in Python or `ParseOptions { share_strings: true }` in Rust) to reuse the string read from a shared buffer offset;
+- avoid large vectors in schemas that untrusted buffers use, or check the buffer's size against what you expect it to hold. Vectors aren't shared, because they are mutable in every language but Rust, and parse the same way in all of them.
 
 Tables with [value equality](#value-equality) aren't shared either, so a buffer could refer to one through many shared paths. Parsing rejects a buffer that would create more of them than one per 4 bytes of buffer, which no buffer written by this version of Bequadro does. A buffer can exceed that only if it shares such tables, or vectors of them. Earlier versions of Bequadro shared such tables, and so did this one for a table before you added the attribute to it, so buffers they wrote are copied too, and rejected if they share enough of them. Each copy also counts towards the nesting limit of 64 where it is reached, so such a buffer is also rejected if it shares one of these tables between a shallow place and one near that limit.
 

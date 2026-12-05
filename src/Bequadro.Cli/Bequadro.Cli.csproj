@@ -22,5 +22,6 @@
     <!-- The runtimes are written into every output directory (CLI-006) -->
     <EmbeddedResource Include="Runtime\bequadro.ts" LogicalName="bequadro.ts" />
     <EmbeddedResource Include="Runtime\bequadro.py" LogicalName="bequadro.py" />
+    <EmbeddedResource Include="Runtime\bequadro.rs" LogicalName="bequadro.rs" />
   </ItemGroup>
 </Project>

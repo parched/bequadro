@@ -24,6 +24,11 @@ internal abstract class NamingRules
     /// </summary>
     public virtual IEnumerable<string> FixedRootNames => [];
 
+    /// <summary>
+    /// The candidate for a namespace segment: the schema name with the target's case conversion.
+    /// </summary>
+    public virtual string NamespaceCandidate(string segment) => segment;
+
     /// <param name="parent">The target's name for the enclosing namespace.</param>
     /// <param name="segment">The segment to check.</param>
     public virtual bool IsUsableNamespaceSegment(TargetNamespace parent, string segment) => true;

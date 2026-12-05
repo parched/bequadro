@@ -1,0 +1,16 @@
+# QUA-003: the Rust tests. build.py writes the generated code into src/ with the AOT-published CLI, then builds, lints
+# and tests this workspace, on the host and for WebAssembly.
+
+[workspace]
+members = [".", "edition2021"]
+resolver = "3"
+
+[package]
+name = "bequadro-tests"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "consumer"
+path = "src/consumer.rs"

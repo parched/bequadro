@@ -346,13 +346,14 @@ public sealed class TypeScriptTests : IDisposable
     }
 
     /// <summary>
-    /// CLI-008: a run of the executable, process start included, that generates every file of either target. The tests
+    /// CLI-008: a run of the executable, process start included, that generates every file of each target. The tests
     /// run the JIT-compiled build, which starts more slowly than the native executable CLI-001 publishes, so this is
     /// stricter than the requirement.
     /// </summary>
     [Theory]
     [InlineData("typescript", 52)]
     [InlineData("python", 104)]
+    [InlineData("rust", 54)]
     public async Task Generate_FiftyFilesFourHundredDeclarations_CompletesWithinBudget(string target, int files)
     {
         for (var i = 0; i < 50; i++)
